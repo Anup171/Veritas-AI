@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "cde44f2f-09ec-4d85-b156-330aa61f573f",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "C:\\Users\\anupb\\Documents\\Project\\VeritasAI\\.archify\\architecture-veritas-ai-20261223-170600\\candidate.json",
+  "output": "C:\\Users\\anupb\\Documents\\Project\\VeritasAI\\.archify\\architecture-veritas-ai-20261223-170600\\veritas-ai.html",
+  "specification": {
+    "sha256": "19d50b3d1800326e5330b5d0b59d9e75803275f6611d67b276f90515a29fa844",
+    "bytes": 8813
+  },
+  "artifact": {
+    "sha256": "5dafd20c1a6a4a14add5ef65f279df2f6f466a57bfbeb806cffbf4363e0d5fe4",
+    "bytes": 776400
+  }
+}

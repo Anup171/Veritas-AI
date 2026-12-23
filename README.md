@@ -6,7 +6,9 @@
 
 A production-ready multi-agent autonomous research system built with LangGraph and LangChain. Four specialized agents collaborate to conduct comprehensive research on any topic, generating detailed citation-backed reports with credibility scoring and quality metrics.
 
-**Supports:** Local models (Ollama, llama.cpp) and Cloud APIs (Google Gemini, OpenAI)
+**Supports:** Local models (Ollama, llama.cpp) and Cloud APIs (Groq, Google Gemini, OpenAI)
+
+**Live App:** [VeritasAI Web UI (Vercel)](https://veritas-ai-psi-ecru.vercel.app) · [API Health (Render)](https://veritas-ai-xkah.onrender.com/api/health)
 
 ---
 
@@ -28,9 +30,9 @@ A production-ready multi-agent autonomous research system built with LangGraph a
 
 ## Demo
 
-https://github.com/user-attachments/assets/df8404c6-7423-4a49-864a-bd4d59885c1b
+<video src="assets/demo.mp4" controls muted playsinline width="100%"></video>
 
-*Watch the full demo video to see the Deep Research Agent in action, showcasing the multi-agent workflow, real-time progress updates, and comprehensive report generation.*
+*Watch [assets/demo.mp4](assets/demo.mp4) to see the VeritasAI React + FastAPI interface in action, showcasing Breadth & Depth controls, real-time 6-stage SSE progress updates, source credibility scoring, and multi-format report generation.*
 
 ---
 
@@ -58,7 +60,7 @@ https://github.com/user-attachments/assets/df8404c6-7423-4a49-864a-bd4d59885c1b
 | **Checkpointing** | Workflow state persistence for crash recovery |
 | **Typed Exceptions** | Domain-specific error handling for better debugging |
 | **Dependency Injection** | Testable agent architecture with injectable LLMs |
-| **Search Provider Abstraction** | Extensible search backend (DuckDuckGo, with easy addition of others) |
+| **Search Provider Abstraction** | Extensible search backend (Tavily and DuckDuckGo, with easy addition of others) |
 
 ---
 
@@ -77,9 +79,8 @@ https://github.com/user-attachments/assets/df8404c6-7423-4a49-864a-bd4d59885c1b
 - Uses structured JSON output for reliability
 
 #### ResearchSearcher (Autonomous Agent)
-- LangChain-powered autonomous agent using `create_agent()`
-- Dynamically decides which queries to execute
-- Uses `web_search` and `extract_webpage_content` tools
+- Async parallel search & content extraction pipeline
+- Uses `web_search` (Tavily / DuckDuckGo) and `extract_webpage_content` tools
 - All sources scored for credibility and filtered (default threshold: 40)
 - Circuit breaker protection against service failures
 
@@ -104,16 +105,17 @@ https://github.com/user-attachments/assets/df8404c6-7423-4a49-864a-bd4d59885c1b
 - Python 3.11+
 - pip or uv package manager
 - One of:
-  - [Ollama](https://ollama.com/) (local models)
-  - [llama.cpp](https://github.com/ggerganov/llama.cpp) (local models, maximum performance)
+  - [Groq](https://console.groq.com/keys) (fast cloud inference)
   - [Google Gemini API](https://makersuite.google.com/app/apikey) (cloud)
   - [OpenAI API](https://platform.openai.com/api-keys) (cloud)
+  - [Ollama](https://ollama.com/) (local models)
+  - [llama.cpp](https://github.com/ggerganov/llama.cpp) (local models, maximum performance)
 
 ### Quick Start
 
 ```bash
 # Clone the repository
-git clone https://github.com/tarun7r/Veritas-AI.git
+git clone https://github.com/Anup171/Veritas-AI.git
 cd Veritas-AI
 
 # Create virtual environment
@@ -162,6 +164,12 @@ LLAMACPP_BASE_URL=http://localhost:8080
 ### Using Cloud APIs
 
 ```bash
+# Groq
+MODEL_PROVIDER=groq
+GROQ_API_KEY=your_api_key_here
+MODEL_NAME=openai/gpt-oss-20b
+SUMMARIZATION_MODEL=openai/gpt-oss-20b
+
 # Gemini
 MODEL_PROVIDER=gemini
 GEMINI_API_KEY=your_api_key_here
@@ -203,8 +211,8 @@ python server.py
 
 ### Deployment (Render + Vercel)
 
-* **Backend (Render):** Uses `render.yaml` (`runtime: python`, `uvicorn server:app --host 0.0.0.0 --port $PORT`, health check `/api/health`). Set your provider API keys (`GROQ_API_KEY`, `TAVILY_API_KEY`, etc.) in Render environment variables.
-* **Frontend (Vercel):** Uses `vercel.json` (or `frontend/vercel.json` if Root Directory is set to `frontend`). Set `VITE_API_BASE_URL` in Vercel to your Render service URL (e.g. `https://veritas-ai.onrender.com`).
+* **Frontend (Vercel):** Deployed at `https://veritas-ai-psi-ecru.vercel.app` using `vercel.json` (with `.vercelignore` excluding Python backend files). Set `VITE_API_BASE_URL` in Vercel to your Render service URL.
+* **Backend (Render):** Deployed at `https://veritas-ai-xkah.onrender.com` using `render.yaml` (`runtime: python`, `uvicorn server:app --host 0.0.0.0 --port $PORT`, health check `/api/health`). Set `GROQ_API_KEY`, `TAVILY_API_KEY`, etc. in Render environment variables.
 
 Features:
 - Real-time SSE progress with 6-stage pipeline indicators
@@ -261,11 +269,16 @@ state = await resume_research(thread_id="my-research-001")
 # =============================================================================
 # MODEL PROVIDER (required)
 # =============================================================================
-MODEL_PROVIDER=gemini              # Options: ollama, llamacpp, gemini, openai
+MODEL_PROVIDER=groq                # Options: groq, gemini, openai, ollama, llamacpp
 
 # =============================================================================
 # PROVIDER-SPECIFIC SETTINGS
 # =============================================================================
+
+# Groq
+GROQ_API_KEY=your_api_key_here
+MODEL_NAME=openai/gpt-oss-20b
+SUMMARIZATION_MODEL=openai/gpt-oss-20b
 
 # Ollama
 MODEL_NAME=qwen2.5:7b
@@ -290,6 +303,8 @@ SUMMARIZATION_MODEL=gpt-4o-mini
 # =============================================================================
 # SEARCH SETTINGS (optional)
 # =============================================================================
+SEARCH_PROVIDER=duckduckgo         # Options: duckduckgo, tavily
+TAVILY_API_KEY=your_api_key_here   # Required if SEARCH_PROVIDER=tavily
 MAX_SEARCH_QUERIES=3               # Number of search queries
 MAX_SEARCH_RESULTS_PER_QUERY=3     # Results per query
 MIN_CREDIBILITY_SCORE=40           # Filter threshold (0-100)
@@ -305,10 +320,11 @@ CITATION_STYLE=apa                 # Options: apa, mla, chicago, ieee
 
 | Provider | Cost | Privacy | Speed | Setup |
 |----------|------|---------|-------|-------|
-| **Ollama** | Free | Local | Fast | Easy |
-| **llama.cpp** | Free | Local | Fastest | Manual |
+| **Groq** | Free tier | Cloud | Fastest | API key |
 | **Gemini** | Free tier | Cloud | Fast | API key |
 | **OpenAI** | Pay-per-use | Cloud | Fast | API key |
+| **Ollama** | Free | Local | Fast | Easy |
+| **llama.cpp** | Free | Local | Fast | Manual |
 
 ---
 
@@ -355,6 +371,7 @@ Veritas-AI/
 ├── server.py                 # FastAPI backend & SSE streaming server
 ├── render.yaml               # Render Python deployment config
 ├── vercel.json               # Vercel frontend deployment config
+├── .vercelignore             # Excludes Python backend files on Vercel
 ├── requirements.txt          # Dependencies
 ├── pyproject.toml            # Project metadata
 ├── LICENSE                   # MIT License
@@ -562,11 +579,11 @@ Built with:
 - [LangChain](https://github.com/langchain-ai/langchain) - LLM framework
 - [FastAPI](https://fastapi.tiangolo.com/) & [React](https://react.dev/) - Web API & UI
 - [httpx](https://www.python-httpx.org/) - Async HTTP client
-- [DuckDuckGo](https://duckduckgo.com/) - Web search
+- [Tavily](https://tavily.com/) & [DuckDuckGo](https://duckduckgo.com/) - Web search
 
 Supports:
 - [Ollama](https://ollama.com/) & [llama.cpp](https://github.com/ggerganov/llama.cpp) - Local models
-- [Google Gemini](https://ai.google.dev/) & [OpenAI](https://openai.com/) - Cloud APIs
+- [Groq](https://groq.com/), [Google Gemini](https://ai.google.dev/), & [OpenAI](https://openai.com/) - Cloud APIs
 
 ---
 
