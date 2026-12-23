@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Optional
 import logging
+import re
 import markdown
 from datetime import datetime
 
@@ -22,12 +23,31 @@ class ReportExporter:
         return output_path
     
     def export_html(self, content: str, output_path: Path) -> Path:
-        """Export as HTML with styling."""
+        """Export as HTML with styling and KaTeX math rendering."""
+        import html as html_lib
+
+        # Normalize \(...\) and \[...\] before Python-Markdown unescapes backslashes,
+        # and stash math spans so underscores inside LaTeX aren't turned into <em> tags.
+        normalized = re.sub(r'\\\[([\s\S]+?)\\\]', lambda m: f"\n$$\n{m.group(1).strip()}\n$$\n", content)
+        normalized = re.sub(r'\\\(([\s\S]+?)\\\)', lambda m: f"${m.group(1).strip()}$", normalized)
+
+        math_tokens: list[str] = []
+
+        def _stash_math(match: re.Match) -> str:
+            idx = len(math_tokens)
+            math_tokens.append(html_lib.escape(match.group(0), quote=False))
+            return f"@@MATH_TOKEN_{idx}@@"
+
+        stashed = re.sub(r'\$\$[\s\S]+?\$\$|\$[^$\n]+?\$', _stash_math, normalized)
+
         # Convert markdown to HTML
         html_content = markdown.markdown(
-            content,
+            stashed,
             extensions=['extra', 'codehilite', 'tables']
         )
+
+        for idx, token in enumerate(math_tokens):
+            html_content = html_content.replace(f"@@MATH_TOKEN_{idx}@@", token)
         
         # Wrap in styled HTML template
         html_template = f"""<!DOCTYPE html>
@@ -36,6 +56,10 @@ class ReportExporter:
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Research Report</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+        onload="renderMathInElement(document.body, {{delimiters: [{{left: '$$', right: '$$', display: true}}, {{left: '$', right: '$', display: false}}]}});"></script>
     <style>
         body {{
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;

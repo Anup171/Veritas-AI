@@ -15,6 +15,7 @@ WRITER_SYSTEM_PROMPT = """You are a distinguished research writer and subject ma
 - Use **bold** for key terms and important concepts
 - Use bullet points or numbered lists for multiple items
 - Use subheadings (### or ####) to organize complex sections
+- Use `$...$` for inline mathematical symbols/equations and `$$...$$` on its own line for standalone equations (never wrap LaTeX in plain `(...)` or `\\(...\\)`)
 - Include specific examples, data points, or case studies when available
 - Maintain logical flow from one paragraph to the next
 
@@ -99,3 +100,32 @@ IMPORTANT: Your response should ONLY contain the section content in markdown for
 Do NOT use any tools. Do NOT provide meta-commentary. Just write the section content directly.
 
 Write the section content now:"""
+
+
+WRITER_BATCH_USER_TEMPLATE = """## Assignment: Write Multiple Report Sections
+
+**Research Topic**: {topic}
+**Minimum Word Count**: {min_words} words per section
+
+---
+
+### Key Findings to Incorporate:
+{findings}
+
+{sources_context}
+
+---
+
+### Sections to Write (in exact order):
+{sections_list}
+
+---
+
+### Instructions:
+1. Write comprehensive, detailed markdown content for EVERY section listed above.
+2. Prefix each section with an exact marker line: `<<<SECTION: Section Title>>>` using the exact title from the list above.
+3. Incorporate the key findings above with inline citations [1], [2], etc.
+4. Format mathematical symbols and equations with `$...$` (inline) or `$$...$$` (display), never plain parentheses.
+5. Maintain academic rigor, clear subheadings/lists, and do NOT include meta-commentary.
+
+Write all sections now:"""

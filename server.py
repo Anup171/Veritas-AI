@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -383,7 +383,7 @@ async def export_on_demand(payload: ExportRequest) -> Response:
 
 
 @app.post("/api/research/stream")
-async def stream_research(request: ResearchRequest) -> StreamingResponse:
+async def stream_research(http_request: Request, request: ResearchRequest) -> StreamingResponse:
     """Run deep research and stream real-time progress + final results via SSE."""
     topic = request.topic.strip()
     if not topic:
@@ -418,6 +418,7 @@ async def stream_research(request: ResearchRequest) -> StreamingResponse:
                 refresh_search_tools()
 
             queue: asyncio.Queue[Optional[Dict[str, Any]]] = asyncio.Queue()
+            task: Optional[asyncio.Task[Dict[str, Any]]] = None
 
             async def on_progress(update: ProgressUpdate) -> None:
                 await queue.put(
@@ -490,17 +491,35 @@ async def stream_research(request: ResearchRequest) -> StreamingResponse:
                 async def run_graph() -> Dict[str, Any]:
                     initial_state = ResearchState(research_topic=topic)
                     graph = create_research_graph()
-                    return await graph.ainvoke(initial_state)
+                    timeout_s = max(float(config.research_timeout), 60.0)
+                    try:
+                        return await asyncio.wait_for(graph.ainvoke(initial_state), timeout=timeout_s)
+                    except asyncio.TimeoutError:
+                        return {
+                            "error": (
+                                f"Research timed out after {int(timeout_s)}s. "
+                                "Try reducing report sections or switching to a faster model."
+                            )
+                        }
 
                 task = asyncio.create_task(run_graph())
+                idle_ticks = 0
 
                 while not task.done():
+                    if await http_request.is_disconnected():
+                        logger.info("Client disconnected; cancelling active research task")
+                        task.cancel()
+                        return
                     try:
-                        item = await asyncio.wait_for(queue.get(), timeout=15.0)
+                        item = await asyncio.wait_for(queue.get(), timeout=5.0)
+                        idle_ticks = 0
                         if item is not None:
                             yield _sse_event(item)
                     except asyncio.TimeoutError:
-                        yield ": keepalive\n\n"
+                        idle_ticks += 1
+                        if idle_ticks >= 3:
+                            idle_ticks = 0
+                            yield ": keepalive\n\n"
 
                 # Drain any remaining queued progress updates.
                 while not queue.empty():
@@ -577,6 +596,10 @@ async def stream_research(request: ResearchRequest) -> StreamingResponse:
                     }
                 )
             finally:
+                if task is not None and not task.done():
+                    task.cancel()
+                    with suppress(asyncio.CancelledError, Exception):
+                        await task
                 progress_callback.unregister(on_progress)
                 if applied_override:
                     for name, prev in previous_values.items():

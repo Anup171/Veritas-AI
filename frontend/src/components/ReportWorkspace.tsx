@@ -1,6 +1,10 @@
 import * as React from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
+import "katex/dist/katex.min.css";
+import { preprocessMathMarkdown } from "@/lib/markdownMath";
 import {
   Check,
   Copy,
@@ -260,7 +264,8 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
           {tab === "report" && (
             <article className="prose-research mx-auto">
               <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
+                remarkPlugins={[remarkGfm, remarkMath]}
+                rehypePlugins={[rehypeKatex]}
                 components={{
                   a: ({ href, children, ...props }) => (
                     <a
@@ -279,7 +284,7 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
                   ),
                 }}
               >
-                {result.report}
+                {preprocessMathMarkdown(result.report)}
               </ReactMarkdown>
             </article>
           )}

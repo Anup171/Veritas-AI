@@ -101,6 +101,22 @@ class ResearchConfig(BaseModel):
         default=200,
         description="Minimum words per section"
     )
+
+    # Timeout & Retry Configuration
+    llm_request_timeout: float = Field(
+        default=float(os.getenv("LLM_REQUEST_TIMEOUT", "60")),
+        description="HTTP request timeout in seconds for each LLM API call"
+    )
+
+    llm_max_retries: int = Field(
+        default=int(os.getenv("LLM_MAX_RETRIES", "2")),
+        description="Maximum SDK-level retries per LLM API call"
+    )
+
+    research_timeout: float = Field(
+        default=float(os.getenv("RESEARCH_TIMEOUT", "600")),
+        description="Overall timeout in seconds for a single research run"
+    )
     
     # Citation Configuration
     citation_style: str = Field(

@@ -271,3 +271,14 @@ body {
   border-top: 1px solid var(--border);
   margin: 1.75rem 0;
 }
+
+.prose-research .katex {
+  font-size: 1.04em;
+}
+
+.prose-research .katex-display {
+  margin: 1.15rem 0;
+  padding: 0.65rem 0.25rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+}

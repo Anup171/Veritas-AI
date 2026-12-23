@@ -28,6 +28,7 @@ from src.prompts import (
     SYNTHESIZER_SYSTEM_PROMPT, SYNTHESIZER_USER_TEMPLATE,
     WRITER_SYSTEM_PROMPT, WRITER_USER_TEMPLATE
 )
+from src.prompts.writer import WRITER_BATCH_USER_TEMPLATE
 from src.callbacks import (
     emit_planning_start, emit_planning_complete,
     emit_search_start, emit_search_results, 
@@ -44,6 +45,60 @@ logger = logging.getLogger(__name__)
 # =============================================================================
 # LLM Factory
 # =============================================================================
+
+def _get_llm_call_timeout(provider: Optional[str] = None) -> float:
+    """Return an explicit asyncio wall-clock timeout for a single LLM invocation."""
+    active_provider = provider or config.model_provider
+    base = max(float(config.llm_request_timeout), 10.0)
+    if active_provider in ("ollama", "llamacpp"):
+        return max(base * 1.5, 180.0)
+    return max(base * 1.5, 90.0)
+
+
+def _is_fatal_llm_error(exc: Exception) -> bool:
+    """Return True for non-retryable auth/config/model errors."""
+    status_code = getattr(exc, "status_code", None)
+    if status_code in (401, 403, 404):
+        return True
+    msg = str(exc).lower()
+    return any(
+        token in msg
+        for token in (
+            "invalid api key",
+            "invalid_api_key",
+            "incorrect api key",
+            "authentication",
+            "unauthorized",
+            "permission denied",
+            "model_not_found",
+            "does not exist",
+            "not found for api version",
+        )
+    )
+
+
+def _is_rate_limit_error(exc: Exception) -> bool:
+    """Return True if the exception looks like an upstream 429 rate-limit error."""
+    status_code = getattr(exc, "status_code", None)
+    if status_code == 429:
+        return True
+    msg = str(exc).lower()
+    return "429" in msg or "rate limit" in msg or "rate_limit" in msg or "too many requests" in msg
+
+
+async def _invoke_chain_with_timeout(
+    chain: Any,
+    payload: Dict[str, Any],
+    operation: str,
+    provider: Optional[str] = None,
+) -> Any:
+    """Invoke a LangChain runnable with a hard asyncio timeout guard."""
+    timeout_s = _get_llm_call_timeout(provider)
+    try:
+        return await asyncio.wait_for(chain.ainvoke(payload), timeout=timeout_s)
+    except asyncio.TimeoutError as exc:
+        raise TimeoutError(f"{operation} timed out after {timeout_s:.0f}s") from exc
+
 
 def get_llm(
     temperature: float = 0.7, 
@@ -62,6 +117,9 @@ def get_llm(
     """
     model_name = model_override or config.model_name
     provider = provider_override or config.model_provider
+    request_timeout = max(float(config.llm_request_timeout), 10.0)
+    local_timeout = max(request_timeout, 120.0)
+    max_retries = max(int(config.llm_max_retries), 0)
     
     if provider == "ollama":
         logger.info(f"Using Ollama model: {model_name}")
@@ -70,6 +128,7 @@ def get_llm(
             base_url=config.ollama_base_url,
             temperature=temperature,
             num_ctx=8192,
+            client_kwargs={"timeout": local_timeout},
         )
     elif provider == "openai":
         logger.info(f"Using OpenAI model: {model_name}")
@@ -77,7 +136,9 @@ def get_llm(
             model=model_name,
             base_url=f"{config.openai_base_url}/v1",
             api_key=config.openai_api_key,
-            temperature=temperature
+            temperature=temperature,
+            timeout=request_timeout,
+            max_retries=max_retries,
         )
     elif provider == "llamacpp":
         logger.info(f"Using llama.cpp server model: {model_name}")
@@ -85,21 +146,30 @@ def get_llm(
             model=model_name,
             base_url=f"{config.llamacpp_base_url}/v1",
             api_key="not-needed",
-            temperature=temperature
+            temperature=temperature,
+            timeout=local_timeout,
+            max_retries=max_retries,
         )
     elif provider == "groq":
         logger.info(f"Using Groq model: {model_name}")
-        return ChatGroq(
-            model=model_name,
-            groq_api_key=config.groq_api_key,
-            temperature=temperature
-        )
+        groq_kwargs: Dict[str, Any] = {
+            "model": model_name,
+            "groq_api_key": config.groq_api_key,
+            "temperature": temperature,
+            "timeout": request_timeout,
+            "max_retries": max_retries,
+        }
+        if "gpt-oss" in model_name.lower():
+            groq_kwargs["reasoning_effort"] = "low"
+        return ChatGroq(**groq_kwargs)
     else:  # gemini
         logger.info(f"Using Gemini model: {model_name}")
         return ChatGoogleGenerativeAI(
             model=model_name,
             google_api_key=config.google_api_key,
-            temperature=temperature
+            temperature=temperature,
+            timeout=request_timeout,
+            max_retries=max_retries,
         )
 
 
@@ -141,11 +211,15 @@ class ResearchPlanner:
                 input_text = f"{state.research_topic} {config.max_search_queries} {config.max_report_sections}"
                 input_tokens = estimate_tokens(input_text)
                 
-                result = await chain.ainvoke({
-                    "topic": state.research_topic,
-                    "max_queries": config.max_search_queries,
-                    "max_sections": config.max_report_sections
-                })
+                result = await _invoke_chain_with_timeout(
+                    chain,
+                    {
+                        "topic": state.research_topic,
+                        "max_queries": config.max_search_queries,
+                        "max_sections": config.max_report_sections
+                    },
+                    operation="Research planning",
+                )
                 
                 duration = time.time() - start_time
                 output_tokens = estimate_tokens(str(result))
@@ -193,8 +267,8 @@ class ResearchPlanner:
                 
             except Exception as e:
                 logger.warning(f"Planning attempt {attempt + 1} failed: {str(e)}")
-                if attempt == self.max_retries - 1:
-                    logger.error(f"Planning failed after {self.max_retries} attempts")
+                if _is_fatal_llm_error(e) or attempt == self.max_retries - 1:
+                    logger.error(f"Planning failed: {str(e)}")
                     await emit_error(f"Planning failed: {str(e)}")
                     return {
                         "error": f"Planning failed: {str(e)}",
@@ -447,7 +521,11 @@ class ResearchSynthesizer:
                     ("human", "{input}")
                 ])
                 chain = prompt | self.llm | StrOutputParser()
-                output_text = await chain.ainvoke({"input": input_message})
+                output_text = await _invoke_chain_with_timeout(
+                    chain,
+                    {"input": input_message},
+                    operation="Research synthesis",
+                )
                 if not isinstance(output_text, str):
                     output_text = str(output_text)
                 
@@ -482,8 +560,8 @@ class ResearchSynthesizer:
                 
             except Exception as e:
                 logger.warning(f"Synthesis attempt {attempt + 1} failed: {str(e)}")
-                if attempt == self.max_retries - 1:
-                    logger.error(f"Synthesis failed after {self.max_retries} attempts")
+                if _is_fatal_llm_error(e) or attempt == self.max_retries - 1:
+                    logger.error(f"Synthesis failed: {str(e)}")
                     await emit_error(f"Synthesis failed: {str(e)}")
                     return {
                         "error": f"Synthesis failed: {str(e)}",
@@ -573,7 +651,7 @@ class ReportWriter:
         llm: Optional[BaseChatModel] = None,
         citation_formatter: Optional[CitationFormatter] = None,
         citation_style: str = 'apa',
-        max_retries: int = 3
+        max_retries: int = 2
     ):
         self.llm = llm or get_llm(temperature=0.7)
         self.tools = get_research_tools(agent_type="writing")
@@ -602,34 +680,55 @@ class ReportWriter:
         for attempt in range(self.max_retries):
             try:
                 report_sections = []
-                total_sections = len(state.plan.report_outline)
-                # Bound concurrency (especially on Groq TPM limits) so sections aren't dropped by 429s.
-                max_concurrent = 1 if config.model_provider == "groq" else 2
-                semaphore = asyncio.Semaphore(max_concurrent)
-
-                async def write_with_progress(idx: int, title: str):
-                    async with semaphore:
-                        await emit_writing_section(title, idx, total_sections)
-                        return await self._write_section(
-                            state.research_topic,
-                            title,
-                            state.key_findings,
-                            state.search_results
-                        )
-
-                tasks = [
-                    write_with_progress(idx, section_title)
-                    for idx, section_title in enumerate(state.plan.report_outline, 1)
+                outline = state.plan.report_outline
+                total_sections = len(outline)
+                batch_size = 4
+                batches = [
+                    (idx + 1, outline[idx:idx + batch_size])
+                    for idx in range(0, total_sections, batch_size)
                 ]
-                results = await asyncio.gather(*tasks)
-                for section, section_tokens in results:
-                    if section:
-                        report_sections.append(section)
-                        if section_tokens:
-                            report_llm_calls += 1
-                            report_input_tokens += section_tokens['input_tokens']
-                            report_output_tokens += section_tokens['output_tokens']
-                            report_call_details.append(section_tokens)
+
+                for start_idx, batch_titles in batches:
+                    if len(batch_titles) > 1:
+                        end_idx = start_idx + len(batch_titles) - 1
+                        label = f"Sections {start_idx}-{end_idx}: {batch_titles[0]}"
+                    else:
+                        label = batch_titles[0]
+                    await emit_writing_section(label, start_idx, total_sections)
+
+                    batch_results, batch_detail = await self._write_sections_batch(
+                        state.research_topic,
+                        batch_titles,
+                        state.key_findings,
+                        state.search_results,
+                        start_idx=start_idx,
+                        total_sections=total_sections,
+                    )
+                    if batch_detail:
+                        report_llm_calls += 1
+                        report_input_tokens += batch_detail['input_tokens']
+                        report_output_tokens += batch_detail['output_tokens']
+                        report_call_details.append(batch_detail)
+
+                    for offset, title in enumerate(batch_titles):
+                        section = batch_results.get(title)
+                        if section is None:
+                            await emit_writing_section(title, start_idx + offset, total_sections)
+                            section, section_tokens = await self._write_section(
+                                state.research_topic,
+                                title,
+                                state.key_findings,
+                                state.search_results,
+                                section_idx=start_idx + offset,
+                                total_sections=total_sections,
+                            )
+                            if section_tokens:
+                                report_llm_calls += 1
+                                report_input_tokens += section_tokens['input_tokens']
+                                report_output_tokens += section_tokens['output_tokens']
+                                report_call_details.append(section_tokens)
+                        if section:
+                            report_sections.append(section)
                 
                 if not report_sections:
                     raise ReportGenerationError("No report sections generated")
@@ -678,8 +777,8 @@ class ReportWriter:
                 
             except Exception as e:
                 logger.warning(f"Report attempt {attempt + 1} failed: {str(e)}")
-                if attempt == self.max_retries - 1:
-                    logger.error(f"Report generation failed after {self.max_retries} attempts")
+                if _is_fatal_llm_error(e) or attempt == self.max_retries - 1:
+                    logger.error(f"Report generation failed: {str(e)}")
                     await emit_error(f"Report generation failed: {str(e)}")
                     return {
                         "error": f"Report writing failed: {str(e)}",
@@ -693,14 +792,142 @@ class ReportWriter:
             "iterations": state.iterations + 1
         }
     
+    async def _write_sections_batch(
+        self,
+        topic: str,
+        section_titles: List[str],
+        findings: List[str],
+        search_results: List,
+        start_idx: int,
+        total_sections: int,
+    ) -> tuple[Dict[str, Optional[ReportSection]], Optional[Dict[str, Any]]]:
+        """Write multiple report sections in a single LLM call to cut token overhead and latency."""
+        if len(section_titles) <= 1:
+            return {}, None
+
+        logger.info(f"Writing batch of {len(section_titles)} sections starting at {start_idx}/{total_sections}")
+
+        system_prompt = WRITER_SYSTEM_PROMPT.format(min_words=config.min_section_words)
+        prompt = ChatPromptTemplate.from_messages([
+            ("system", system_prompt),
+            ("human", "{input}")
+        ])
+
+        sources_context = ""
+        if search_results:
+            sources_context = "\nAvailable Sources for Citation:\n" + "\n".join(
+                f"[{i+1}] {r.title} ({r.url})"
+                for i, r in enumerate(search_results[:15])
+            )
+
+        input_message = WRITER_BATCH_USER_TEMPLATE.format(
+            topic=topic,
+            min_words=config.min_section_words,
+            findings=chr(10).join(f"- {f}" for f in findings),
+            sources_context=sources_context,
+            sections_list=chr(10).join(f"- {t}" for t in section_titles),
+        )
+        input_tokens = estimate_tokens(input_message)
+        chain = prompt | self.llm | StrOutputParser()
+
+        for attempt in range(2):
+            try:
+                start_time = time.time()
+                raw_output = await _invoke_chain_with_timeout(
+                    chain,
+                    {"input": input_message},
+                    operation=f"Writing sections {start_idx}-{start_idx + len(section_titles) - 1}",
+                )
+                if not isinstance(raw_output, str):
+                    raw_output = str(raw_output)
+
+                duration = time.time() - start_time
+                output_tokens = estimate_tokens(raw_output)
+                call_detail = {
+                    'agent': 'ReportWriter',
+                    'operation': f'write_batch_{start_idx}_{start_idx + len(section_titles) - 1}',
+                    'model': config.model_name,
+                    'input_tokens': input_tokens,
+                    'output_tokens': output_tokens,
+                    'duration': round(duration, 2)
+                }
+
+                parsed = self._parse_batch_sections(raw_output, section_titles, search_results)
+                logger.info(
+                    f"Batch {start_idx}-{start_idx + len(section_titles) - 1} produced "
+                    f"{len(parsed)}/{len(section_titles)} sections in {duration:.2f}s"
+                )
+                return parsed, call_detail
+            except Exception as e:
+                if _is_fatal_llm_error(e):
+                    raise
+                if attempt == 1:
+                    logger.warning(f"Batch write failed ({str(e)}); falling back to per-section writes")
+                    return {}, None
+                delay_s = 8.0 if _is_rate_limit_error(e) else 2.0
+                logger.warning(f"Transient batch write error ({str(e)}); retrying in {delay_s:.0f}s")
+                await emit_writing_section(
+                    f"Retrying sections {start_idx}-{start_idx + len(section_titles) - 1}",
+                    start_idx,
+                    total_sections,
+                )
+                await asyncio.sleep(delay_s)
+
+        return {}, None
+
+    def _parse_batch_sections(
+        self,
+        raw_output: str,
+        section_titles: List[str],
+        search_results: List,
+    ) -> Dict[str, Optional[ReportSection]]:
+        """Split a batched LLM response into individual ReportSection objects."""
+        pattern = re.compile(r'(?:^|\n)[#*\s]*<<<SECTION:\s*(.+?)\s*>>>[*#\s]*')
+        matches = list(pattern.finditer(raw_output))
+        if not matches:
+            return {}
+
+        chunks_by_marker: List[tuple[str, str]] = []
+        for idx, match in enumerate(matches):
+            start = match.end()
+            end = matches[idx + 1].start() if idx + 1 < len(matches) else len(raw_output)
+            chunks_by_marker.append((match.group(1).strip(), raw_output[start:end].strip()))
+
+        norm_map = {t.strip().lower(): t for t in section_titles}
+        parsed: Dict[str, Optional[ReportSection]] = {}
+
+        for idx, (marker_title, body) in enumerate(chunks_by_marker):
+            target_title = norm_map.get(marker_title.lower())
+            if target_title is None and idx < len(section_titles) and section_titles[idx] not in parsed:
+                target_title = section_titles[idx]
+            if target_title is None or len(body) < 50:
+                continue
+
+            citations = re.findall(r'\[(\d+)\]', body)
+            source_urls = []
+            for cite_num in set(citations):
+                src_idx = int(cite_num) - 1
+                if 0 <= src_idx < len(search_results):
+                    source_urls.append(search_results[src_idx].url)
+
+            parsed[target_title] = ReportSection(
+                title=target_title,
+                content=body,
+                sources=source_urls,
+            )
+
+        return parsed
+
     async def _write_section(
         self,
         topic: str,
         section_title: str,
         findings: List[str],
-        search_results: List
+        search_results: List,
+        section_idx: Optional[int] = None,
+        total_sections: Optional[int] = None,
     ) -> tuple:
-        """Write a single report section."""
+        """Write a single report section with bounded timeout and single transient retry."""
         logger.info(f"Writing section: {section_title}")
         
         system_prompt = WRITER_SYSTEM_PROMPT.format(min_words=config.min_section_words)
@@ -710,72 +937,95 @@ class ReportWriter:
             ("human", "{input}")
         ])
         
-        try:
-            start_time = time.time()
-            
-            sources_context = ""
-            if search_results:
-                sources_context = "\nAvailable Sources for Citation:\n" + "\n".join(
-                    f"[{i+1}] {r.title} ({r.url})"
-                    for i, r in enumerate(search_results[:15])
+        sources_context = ""
+        if search_results:
+            sources_context = "\nAvailable Sources for Citation:\n" + "\n".join(
+                f"[{i+1}] {r.title} ({r.url})"
+                for i, r in enumerate(search_results[:15])
+            )
+        
+        input_message = WRITER_USER_TEMPLATE.format(
+            topic=topic,
+            section_title=section_title,
+            min_words=config.min_section_words,
+            findings=chr(10).join(f"- {f}" for f in findings),
+            sources_context=sources_context
+        )
+        
+        input_tokens = estimate_tokens(input_message)
+        chain = prompt | self.llm | StrOutputParser()
+
+        section_attempts = 2
+        for attempt in range(section_attempts):
+            try:
+                start_time = time.time()
+                content = await _invoke_chain_with_timeout(
+                    chain,
+                    {"input": input_message},
+                    operation=f"Writing section '{section_title}'",
                 )
-            
-            input_message = WRITER_USER_TEMPLATE.format(
-                topic=topic,
-                section_title=section_title,
-                min_words=config.min_section_words,
-                findings=chr(10).join(f"- {f}" for f in findings),
-                sources_context=sources_context
-            )
-            
-            input_tokens = estimate_tokens(input_message)
-            
-            chain = prompt | self.llm | StrOutputParser()
-            content = await chain.ainvoke({"input": input_message})
-            
-            if not isinstance(content, str):
-                content = str(content)
-            
-            duration = time.time() - start_time
-            output_tokens = estimate_tokens(content)
-            
-            call_detail = {
-                'agent': 'ReportWriter',
-                'operation': f'write_section_{section_title[:30]}',
-                'model': config.model_name,
-                'input_tokens': input_tokens,
-                'output_tokens': output_tokens,
-                'duration': round(duration, 2)
-            }
-            
-            if not content or len(content.strip()) < 50:
-                logger.warning(f"Section '{section_title}' generated insufficient content: {len(content)} chars")
-                if findings:
-                    logger.info(f"Creating fallback content for section '{section_title}'")
-                    content = f"\n\n{chr(10).join(findings[:3])}\n\n"
-                else:
-                    logger.error(f"Cannot create section '{section_title}' - no content and no findings")
+                
+                if not isinstance(content, str):
+                    content = str(content)
+                
+                duration = time.time() - start_time
+                output_tokens = estimate_tokens(content)
+                
+                call_detail = {
+                    'agent': 'ReportWriter',
+                    'operation': f'write_section_{section_title[:30]}',
+                    'model': config.model_name,
+                    'input_tokens': input_tokens,
+                    'output_tokens': output_tokens,
+                    'duration': round(duration, 2)
+                }
+                
+                if not content or len(content.strip()) < 50:
+                    logger.warning(f"Section '{section_title}' generated insufficient content: {len(content)} chars")
+                    if findings:
+                        logger.info(f"Creating fallback content for section '{section_title}'")
+                        content = f"\n\n{chr(10).join(findings[:3])}\n\n"
+                    else:
+                        logger.error(f"Cannot create section '{section_title}' - no content and no findings")
+                        return None, None
+                
+                citations = re.findall(r'\[(\d+)\]', content)
+                source_urls = []
+                for cite_num in set(citations):
+                    idx = int(cite_num) - 1
+                    if 0 <= idx < len(search_results):
+                        source_urls.append(search_results[idx].url)
+                
+                section = ReportSection(
+                    title=section_title,
+                    content=content,
+                    sources=source_urls
+                )
+                
+                logger.info(f"Successfully wrote section '{section_title}': {len(content)} chars")
+                return section, call_detail
+                
+            except Exception as e:
+                if _is_fatal_llm_error(e):
+                    logger.error(f"Fatal error writing section '{section_title}': {str(e)}")
+                    raise
+                is_last_attempt = attempt == section_attempts - 1
+                if is_last_attempt:
+                    logger.error(f"Error writing section '{section_title}' after {section_attempts} attempts: {str(e)}")
                     return None, None
-            
-            citations = re.findall(r'\[(\d+)\]', content)
-            source_urls = []
-            for cite_num in set(citations):
-                idx = int(cite_num) - 1
-                if 0 <= idx < len(search_results):
-                    source_urls.append(search_results[idx].url)
-            
-            section = ReportSection(
-                title=section_title,
-                content=content,
-                sources=source_urls
-            )
-            
-            logger.info(f"Successfully wrote section '{section_title}': {len(content)} chars")
-            return section, call_detail
-            
-        except Exception as e:
-            logger.error(f"Error writing section '{section_title}': {str(e)}")
-            return None, None
+                delay_s = 8.0 if _is_rate_limit_error(e) else 2.0
+                logger.warning(
+                    f"Transient error writing section '{section_title}' ({str(e)}); retrying in {delay_s:.0f}s"
+                )
+                if section_idx is not None and total_sections is not None:
+                    await emit_writing_section(
+                        f"Retrying {section_title}",
+                        section_idx,
+                        total_sections,
+                    )
+                await asyncio.sleep(delay_s)
+
+        return None, None
     
     def _compile_report(self, state: ResearchState) -> str:
         """Compile all sections into final report."""

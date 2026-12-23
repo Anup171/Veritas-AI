@@ -248,8 +248,9 @@ class DuckDuckGoProvider(SearchProvider):
         
         for attempt in range(max_retries):
             try:
-                search_results = await asyncio.to_thread(
-                    self._sync_search, query, max_results
+                search_results = await asyncio.wait_for(
+                    asyncio.to_thread(self._sync_search, query, max_results),
+                    timeout=25.0,
                 )
                 return search_results
             except Exception as e:
@@ -305,10 +306,13 @@ class TavilyProvider(SearchProvider):
         try:
             logger.info(f"Searching Tavily for: {query}")
 
-            response = await self.client.search(
-                query=query,
-                max_results=results_count,
-                search_depth="basic",
+            response = await asyncio.wait_for(
+                self.client.search(
+                    query=query,
+                    max_results=results_count,
+                    search_depth="basic",
+                ),
+                timeout=25.0,
             )
 
             self.circuit_breaker.record_success()
