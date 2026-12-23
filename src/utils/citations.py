@@ -122,7 +122,7 @@ class CitationFormatter:
             return report_content
         
         # Extract URLs from existing references
-        url_pattern = r'https?://[^\s\)]+'
+        url_pattern = r'https?://[^\s\)\>]+'
         existing_refs = references_match.group(1)
         urls = re.findall(url_pattern, existing_refs)
         

@@ -47,7 +47,7 @@ https://github.com/user-attachments/assets/df8404c6-7423-4a49-864a-bd4d59885c1b
 | **Multi-Format Export** | Reports in Markdown, HTML, and plain text |
 | **LLM Usage Tracking** | Real-time monitoring of API calls, tokens, and costs |
 | **Research Caching** | 7-day TTL file-based caching with MD5 topic hashing |
-| **Web Interface** | Interactive Chainlit UI with real-time progress |
+| **Web Interface** | React + Tailwind (`shadcn/ui`-style) web UI backed by FastAPI SSE streaming |
 
 ### Production-Ready Features
 
@@ -187,53 +187,29 @@ python main.py
 python main.py "Impact of quantum computing on cryptography"
 ```
 
-### Web Interface
+### Web Interface (Local)
 
 ```bash
-chainlit run app.py --host 127.0.0.1 --port 8000
+# 1. Build the frontend once (or run `npm run dev` inside frontend/ for HMR)
+cd frontend
+npm install
+npm run build
+cd ..
+
+# 2. Start the FastAPI server
+python server.py
+# Open http://localhost:8000
 ```
 
-### Docker (Local)
+### Deployment (Render + Vercel)
 
-Docker Desktop with Linux containers/WSL 2 is required. The Compose setup builds
-the app, injects provider configuration from the local `.env` file, keeps
-reports in `outputs/`, and persists cache/checkpoint data in a Docker volume.
-
-```bash
-# Build the image, then start the Chainlit app in the background
-docker compose build
-docker compose up -d
-
-# Open http://localhost:8000 in a browser.
-# In a separate terminal, view application logs if needed.
-docker compose logs -f app
-
-# Stop the app and remove its container/network. The reports directory and
-# research-cache volume are retained.
-docker compose down
-
-# Start it again and confirm the previous reports and research history remain.
-docker compose up -d
-```
-
-At startup, the unprivileged application account writes and removes a small
-probe file in both mounted paths. Startup stops with a clear error if either
-path is not writable. After generating a report, confirm it remains in
-`outputs/` after the restart; the `.cache` volume retains research cache and
-history. To confirm no local credentials were baked into the image, run:
-
-```bash
-docker run --rm --entrypoint sh deep-research-agent:dev -c 'test ! -e /app/.env'
-```
-
-The image never includes `.env`. Keep that file private and out of version
-control. For a Windows-hosted Ollama server, the Compose configuration uses
-`host.docker.internal`; optionally set `OLLAMA_DOCKER_BASE_URL` in `.env` to
-override its address for Docker only.
+* **Backend (Render):** Uses `render.yaml` (`runtime: python`, `uvicorn server:app --host 0.0.0.0 --port $PORT`, health check `/api/health`). Set your provider API keys (`GROQ_API_KEY`, `TAVILY_API_KEY`, etc.) in Render environment variables.
+* **Frontend (Vercel):** Uses `vercel.json` (or `frontend/vercel.json` if Root Directory is set to `frontend`). Set `VITE_API_BASE_URL` in Vercel to your Render service URL (e.g. `https://veritas-ai.onrender.com`).
 
 Features:
-- Real-time progress with stage indicators
-- Quality metrics and LLM usage statistics
+- Real-time SSE progress with 6-stage pipeline indicators
+- Breadth & Depth research parameter controls
+- Quality metrics, credibility badges, and LLM usage statistics
 - Multiple format downloads (MD, HTML, TXT)
 - Research history tracking
 
@@ -374,8 +350,11 @@ Veritas-AI/
 │   └── research_history.json
 │
 ├── assets/                   # Documentation assets
+├── frontend/                 # React + TypeScript + Tailwind Web UI
 ├── main.py                   # CLI entry point
-├── app.py                    # Chainlit web interface
+├── server.py                 # FastAPI backend & SSE streaming server
+├── render.yaml               # Render Python deployment config
+├── vercel.json               # Vercel frontend deployment config
 ├── requirements.txt          # Dependencies
 ├── pyproject.toml            # Project metadata
 ├── LICENSE                   # MIT License
@@ -581,7 +560,7 @@ MIT License - See [LICENSE](LICENSE) file for details.
 Built with:
 - [LangGraph](https://github.com/langchain-ai/langgraph) - Workflow orchestration
 - [LangChain](https://github.com/langchain-ai/langchain) - LLM framework
-- [Chainlit](https://github.com/Chainlit/chainlit) - Web interface
+- [FastAPI](https://fastapi.tiangolo.com/) & [React](https://react.dev/) - Web API & UI
 - [httpx](https://www.python-httpx.org/) - Async HTTP client
 - [DuckDuckGo](https://duckduckgo.com/) - Web search
 

@@ -54,12 +54,12 @@ class ResearchConfig(BaseModel):
     
     # Model Configuration
     model_name: str = Field(
-        default=os.getenv("MODEL_NAME", "gemini-3.5-flash"),
+        default=os.getenv("MODEL_NAME", "gemini-2.5-flash"),
         description="Model to use for research and generation"
     )
     
     summarization_model: str = Field(
-        default=os.getenv("SUMMARIZATION_MODEL", "gemini-3.5-flash"),
+        default=os.getenv("SUMMARIZATION_MODEL", "gemini-2.5-flash"),
         description="Model for summarizing search results (faster/cheaper)"
     )
     
@@ -85,11 +85,6 @@ class ResearchConfig(BaseModel):
         description="Maximum results to fetch per search query"
     )
     
-    max_parallel_searches: int = Field(
-        default=int(os.getenv("MAX_PARALLEL_SEARCHES", "3")),
-        description="Maximum number of parallel search operations"
-    )
-    
     # Credibility Configuration
     min_credibility_score: int = Field(
         default=int(os.getenv("MIN_CREDIBILITY_SCORE", "40")),
@@ -111,17 +106,6 @@ class ResearchConfig(BaseModel):
     citation_style: str = Field(
         default=os.getenv("CITATION_STYLE", "apa"),
         description="Citation style (apa, mla, chicago, ieee)"
-    )
-    
-    # LangSmith Configuration
-    langsmith_tracing: bool = Field(
-        default=os.getenv("LANGCHAIN_TRACING_V2", "false").lower() == "true",
-        description="Enable LangSmith tracing"
-    )
-    
-    langsmith_project: str = Field(
-        default=os.getenv("LANGCHAIN_PROJECT", "Veritas-AI"),
-        description="LangSmith project name"
     )
     
     def validate_config(self) -> bool:

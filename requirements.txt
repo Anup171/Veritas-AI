@@ -28,8 +28,9 @@ pydantic>=2.10.6
 # Markdown Processing
 markdown>=3.7
 
-# Web Interface
-chainlit>=1.0.0
+# Web Interface & API
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
 
 # Async Support
 aiohttp>=3.11.11

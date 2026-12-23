@@ -38,6 +38,15 @@ _extractor_impl = ContentExtractorImpl(timeout=10, max_content_length=2500)
 _citation_formatter = CitationFormatter()
 
 
+def refresh_search_tools() -> None:
+    """Rebuild search tool implementations from current runtime config."""
+    global _search_impl
+    _search_impl = WebSearchImpl(
+        max_results=config.max_search_results_per_query,
+        providers=_build_search_providers(),
+    )
+
+
 @tool
 async def web_search(query: str, max_results: int | None = None) -> List[dict]:
     """Search the web for authoritative information using DuckDuckGo search engine.

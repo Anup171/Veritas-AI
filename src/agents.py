@@ -14,7 +14,6 @@ from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser, JsonOutputParser
 from langchain_core.language_models import BaseChatModel
-from langchain.agents import create_agent
 
 from src.state import ResearchState, ResearchPlan, SearchQuery, ReportSection, SearchResult
 from src.utils.tools import get_research_tools
@@ -253,12 +252,6 @@ class ResearchSearcher:
             expected_total_results=expected_total_results
         )
         
-        agent_graph = create_agent(
-            self.llm,
-            self.tools,
-            system_prompt=system_prompt
-        )
-        
         for attempt in range(self.max_retries):
             try:
                 start_time = time.time()
@@ -429,12 +422,6 @@ class ResearchSynthesizer:
         
         await emit_synthesis_start(len(state.search_results))
         
-        agent_graph = create_agent(
-            self.llm,
-            self.tools,
-            system_prompt=SYNTHESIZER_SYSTEM_PROMPT
-        )
-        
         max_results = 20
         
         for attempt in range(self.max_retries):
@@ -530,19 +517,30 @@ class ResearchSynthesizer:
     
     def _extract_findings(self, output_text: str, search_results: list) -> List[str]:
         """Extract key findings from synthesis output."""
-        json_match = re.search(r'\[(.*?)\]', output_text, re.DOTALL)
-        
-        key_findings = []
-        if json_match:
+        key_findings: List[str] = []
+
+        # Prefer fenced JSON code blocks or the outermost JSON array so inline [1] citations
+        # inside finding strings don't prematurely terminate the match.
+        candidates = []
+        fenced_match = re.search(r'```(?:json)?\s*(\[[\s\S]*?\])\s*```', output_text, re.IGNORECASE)
+        if fenced_match:
+            candidates.append(fenced_match.group(1))
+        first_bracket = output_text.find('[')
+        last_bracket = output_text.rfind(']')
+        if first_bracket != -1 and last_bracket > first_bracket:
+            candidates.append(output_text[first_bracket:last_bracket + 1])
+
+        for candidate in candidates:
             try:
-                findings = json.loads(json_match.group(0))
-                if isinstance(findings, list):
-                    key_findings = [str(f) for f in findings]
-                else:
-                    key_findings = [str(findings)]
+                parsed = json.loads(candidate)
+                if isinstance(parsed, list):
+                    extracted = [str(f).strip() for f in parsed if str(f).strip() and len(str(f).strip()) > 15]
+                    if extracted:
+                        key_findings = extracted[:15]
+                        break
             except json.JSONDecodeError:
-                pass
-        
+                continue
+
         if not key_findings:
             lines = output_text.split('\n')
             for line in lines:
@@ -604,14 +602,24 @@ class ReportWriter:
         for attempt in range(self.max_retries):
             try:
                 report_sections = []
+                total_sections = len(state.plan.report_outline)
+                # Bound concurrency (especially on Groq TPM limits) so sections aren't dropped by 429s.
+                max_concurrent = 1 if config.model_provider == "groq" else 2
+                semaphore = asyncio.Semaphore(max_concurrent)
+
+                async def write_with_progress(idx: int, title: str):
+                    async with semaphore:
+                        await emit_writing_section(title, idx, total_sections)
+                        return await self._write_section(
+                            state.research_topic,
+                            title,
+                            state.key_findings,
+                            state.search_results
+                        )
+
                 tasks = [
-                    self._write_section(
-                        state.research_topic,
-                        section_title,
-                        state.key_findings,
-                        state.search_results
-                    )
-                    for section_title in state.plan.report_outline
+                    write_with_progress(idx, section_title)
+                    for idx, section_title in enumerate(state.plan.report_outline, 1)
                 ]
                 results = await asyncio.gather(*tasks)
                 for section, section_tokens in results:
@@ -836,8 +844,15 @@ class ReportWriter:
         
         if not has_references_section:
             if source_info:
+                style = self.citation_style.lower()
+                format_fn = {
+                    'apa': self.citation_formatter.format_apa,
+                    'mla': self.citation_formatter.format_mla,
+                    'chicago': self.citation_formatter.format_chicago,
+                    'ieee': self.citation_formatter.format_ieee,
+                }.get(style, self.citation_formatter.format_apa)
                 for i, (url, title) in enumerate(source_info[:30], 1):
-                    citation = self.citation_formatter.format_apa(url, title)
+                    citation = format_fn(url, title)
                     report_parts.append(f"{i}. {citation}\n")
             else:
                 report_parts.append("*No sources were available for this research.*\n")
