@@ -21,6 +21,7 @@ import {
   Textarea,
 } from "@/components/ui";
 import { Sidebar } from "@/components/Sidebar";
+import { OpenResearchLogo } from "@/components/Logo";
 import { SettingsModal } from "@/components/SettingsModal";
 import { ResearchProgress } from "@/components/ResearchProgress";
 import { ReportWorkspace } from "@/components/ReportWorkspace";
@@ -51,7 +52,7 @@ const EXAMPLE_TOPICS = [
 export default function App() {
   const [theme, setTheme] = React.useState<"dark" | "light">(() => {
     const saved = localStorage.getItem("veritas-theme");
-    return saved === "light" ? "light" : "dark";
+    return saved === "dark" ? "dark" : "light";
   });
 
   const [sidebarOpen, setSidebarOpen] = React.useState(() =>
@@ -293,7 +294,8 @@ export default function App() {
               <PanelLeft className="h-4 w-4" />
             </Button>
             <div className="flex items-center gap-2">
-              <span className="font-serif text-base font-medium tracking-tight">
+              {!sidebarOpen && <OpenResearchLogo className="h-5 w-5 shrink-0" />}
+              <span className="text-[15px] font-semibold tracking-tight">
                 Deep Research
               </span>
               <Badge variant="outline" className="hidden sm:inline-flex">
@@ -371,11 +373,11 @@ export default function App() {
             {!showWorkspace ? (
               <div className="mx-auto max-w-3xl pt-6 sm:pt-12 space-y-7">
                 <div className="space-y-3 text-center">
-                  <div className="mx-auto inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/50 px-3.5 py-1 text-[13px] text-muted-foreground">
+                  <div className="mx-auto inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary-subtle px-3.5 py-1 text-[13px] font-medium text-primary dark:text-[#ffb3ad]">
                     <Sparkles className="h-3.5 w-3.5" />
                     Autonomous Multi-Agent Research
                   </div>
-                  <h1 className="font-serif text-3xl font-medium tracking-tight sm:text-4xl">
+                  <h1 className="text-3xl font-semibold tracking-[-0.03em] sm:text-5xl leading-[1.08]">
                     What would you like to research?
                   </h1>
                   <p className="mx-auto max-w-xl text-[15px] leading-relaxed text-muted-foreground">
@@ -557,7 +559,7 @@ export default function App() {
                     <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                       Research Workspace
                     </p>
-                    <h1 className="font-serif text-2xl font-medium tracking-tight sm:text-3xl break-words">
+                    <h1 className="text-2xl font-semibold tracking-[-0.025em] sm:text-3xl break-words">
                       {result?.topic || activeTopic}
                     </h1>
                   </div>

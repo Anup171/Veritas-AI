@@ -376,7 +376,7 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-secondary font-mono text-xs font-semibold mt-0.5">
                     {idx + 1}
                   </span>
-                  <p className="min-w-0 flex-1 font-serif text-[16px] leading-relaxed text-foreground/95 break-words">
+                  <p className="min-w-0 flex-1 text-[15px] leading-relaxed text-foreground/95 break-words">
                     {finding}
                   </p>
                 </div>
@@ -387,7 +387,7 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
           {tab === "plan" && result.plan && (
             <div className="mx-auto max-w-3xl space-y-6">
               <div>
-                <h3 className="font-serif text-lg font-medium">
+                <h3 className="text-base font-semibold tracking-tight">
                   Research Objectives
                 </h3>
                 <ul className="mt-3 space-y-2.5">
@@ -404,7 +404,7 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
               </div>
 
               <div>
-                <h3 className="font-serif text-lg font-medium">
+                <h3 className="text-base font-semibold tracking-tight">
                   Generated Search Queries
                 </h3>
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -425,7 +425,7 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
               </div>
 
               <div>
-                <h3 className="font-serif text-lg font-medium">
+                <h3 className="text-base font-semibold tracking-tight">
                   Planned Report Outline
                 </h3>
                 <ol className="mt-3 space-y-2 list-decimal pl-5 text-[15px] leading-relaxed text-foreground/90">

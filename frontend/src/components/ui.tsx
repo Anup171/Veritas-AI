@@ -176,7 +176,7 @@ export function Switch({
       onClick={() => onCheckedChange(!checked)}
       className={cn(
         "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
-        checked ? "bg-primary" : "bg-zinc-300 dark:bg-zinc-700"
+        checked ? "bg-primary" : "bg-neutral-300 dark:bg-neutral-700"
       )}
     >
       <span
@@ -222,7 +222,7 @@ export function Dialog({
       <div className="relative z-10 w-full max-w-lg max-h-[88vh] overflow-y-auto rounded-xl border border-border bg-card p-6 text-card-foreground shadow-xl">
         <div className="flex items-start justify-between gap-4 pb-4 border-b border-border">
           <div>
-            <h2 className="font-serif text-xl font-medium tracking-tight">
+            <h2 className="text-lg font-semibold tracking-tight">
               {title}
             </h2>
             {description && (
