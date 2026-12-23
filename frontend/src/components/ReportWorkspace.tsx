@@ -256,7 +256,7 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
         </div>
 
         {/* Tab Body */}
-        <div className="px-6 py-8 sm:px-10 sm:py-10">
+        <div className="px-5 py-7 sm:px-10 sm:py-10">
           {tab === "report" && (
             <article className="prose-research mx-auto">
               <ReactMarkdown
@@ -271,6 +271,11 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
                     >
                       {children}
                     </a>
+                  ),
+                  table: ({ children, ...props }) => (
+                    <div className="my-6 w-full overflow-x-auto rounded-lg border border-border">
+                      <table {...props}>{children}</table>
+                    </div>
                   ),
                 }}
               >
@@ -317,40 +322,40 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
                   filteredSources.map((src) => (
                     <div
                       key={`${src.index}-${src.url}`}
-                      className="rounded-lg border border-border bg-secondary/20 p-4 transition-colors hover:bg-secondary/40"
+                      className="overflow-hidden rounded-lg border border-border bg-secondary/20 p-4 transition-colors hover:bg-secondary/40"
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-[13px] text-muted-foreground">
+                          <div className="flex items-start gap-2 min-w-0">
+                            <span className="shrink-0 pt-0.5 font-mono text-[13px] text-muted-foreground">
                               #{src.index}
                             </span>
                             <a
                               href={src.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 text-[15px] font-medium text-foreground hover:underline"
+                              className="min-w-0 flex-1 text-[15px] font-medium leading-snug text-foreground hover:underline break-words"
                             >
-                              <span className="truncate">{src.title}</span>
-                              <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                              <span>{src.title}</span>
+                              <ExternalLink className="ml-1.5 inline-block h-3.5 w-3.5 align-text-bottom text-muted-foreground" />
                             </a>
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-2.5 text-xs text-muted-foreground">
-                            <span className="inline-flex items-center gap-1 font-mono">
-                              <Link2 className="h-3 w-3" />
-                              {src.domain || src.url}
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                            <span className="inline-flex min-w-0 max-w-full items-center gap-1 font-mono">
+                              <Link2 className="h-3 w-3 shrink-0" />
+                              <span className="truncate">{src.domain || src.url}</span>
                             </span>
                             {src.query && (
-                              <span>
+                              <span className="min-w-0 break-words">
                                 Query: <em>{src.query}</em>
                               </span>
                             )}
                           </div>
                         </div>
-                        {credBadge(src)}
+                        <div className="shrink-0 self-start">{credBadge(src)}</div>
                       </div>
                       {src.snippet && (
-                        <p className="mt-2.5 text-[14px] leading-relaxed text-muted-foreground">
+                        <p className="mt-2.5 text-[14px] leading-relaxed text-muted-foreground break-words">
                           {src.snippet}
                         </p>
                       )}
@@ -371,7 +376,7 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-secondary font-mono text-xs font-semibold mt-0.5">
                     {idx + 1}
                   </span>
-                  <p className="font-serif text-[16px] leading-relaxed text-foreground/95">
+                  <p className="min-w-0 flex-1 font-serif text-[16px] leading-relaxed text-foreground/95 break-words">
                     {finding}
                   </p>
                 </div>
@@ -406,12 +411,12 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
                   {result.plan.search_queries.map((sq, idx) => (
                     <div
                       key={idx}
-                      className="rounded-lg border border-border bg-secondary/20 p-3.5"
+                      className="min-w-0 rounded-lg border border-border bg-secondary/20 p-3.5"
                     >
-                      <p className="font-mono text-[13px] font-medium text-foreground">
+                      <p className="font-mono text-[13px] font-medium text-foreground break-words">
                         {sq.query}
                       </p>
-                      <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+                      <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground break-words">
                         {sq.purpose}
                       </p>
                     </div>

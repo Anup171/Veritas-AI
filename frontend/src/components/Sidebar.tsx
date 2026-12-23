@@ -62,7 +62,7 @@ export function Sidebar({
         onClick={onCloseMobile}
       />
 
-      <aside className="fixed inset-y-0 left-0 z-40 flex w-76 flex-col border-r border-border bg-card/95 backdrop-blur-md lg:static lg:z-auto">
+      <aside className="fixed inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col border-r border-border bg-card/95 backdrop-blur-md lg:static lg:z-auto">
         <div className="flex h-14 items-center justify-between border-b border-border px-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-primary-foreground text-sm font-semibold font-serif">

@@ -54,7 +54,9 @@ export default function App() {
     return saved === "light" ? "light" : "dark";
   });
 
-  const [sidebarOpen, setSidebarOpen] = React.useState(true);
+  const [sidebarOpen, setSidebarOpen] = React.useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 1024 : true
+  );
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [showAdvanced, setShowAdvanced] = React.useState(true);
 
@@ -551,11 +553,11 @@ export default function App() {
               /* Active / Result Workspace */
               <div className="space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                       Research Workspace
                     </p>
-                    <h1 className="truncate font-serif text-2xl font-medium tracking-tight sm:text-3xl">
+                    <h1 className="font-serif text-2xl font-medium tracking-tight sm:text-3xl break-words">
                       {result?.topic || activeTopic}
                     </h1>
                   </div>

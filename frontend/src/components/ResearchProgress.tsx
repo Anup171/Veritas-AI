@@ -74,17 +74,17 @@ export function ResearchProgress({
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-secondary/35 px-4 py-3.5">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           {isRunning ? (
             <Loader2 className="h-4.5 w-4.5 shrink-0 animate-spin text-foreground" />
           ) : currentStage === "error" ? (
-            <Badge variant="danger">Failed</Badge>
+            <Badge variant="danger" className="shrink-0">Failed</Badge>
           ) : (
             <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-emerald-500" />
           )}
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="truncate text-[15px] font-medium">{topic}</p>
-            <p className="text-[13px] text-muted-foreground">
+            <p className="truncate text-[13px] text-muted-foreground">
               {latestEvent?.message || "Initializing research workflow..."}
             </p>
           </div>
@@ -129,7 +129,7 @@ export function ResearchProgress({
       </div>
 
       {/* Stage Stepper */}
-      <div className="grid grid-cols-3 gap-2 border-b border-border px-4 py-3 sm:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2 border-b border-border px-4 py-3 sm:grid-cols-3 lg:grid-cols-6">
         {PIPELINE_STAGES.map((stage, idx) => {
           const isDone =
             currentStage === "complete" ||
@@ -204,11 +204,11 @@ export function ResearchProgress({
                       </span>
                     </div>
                     {ev.details && (
-                      <p className="mt-1 flex items-center gap-1.5 text-[13px] leading-relaxed text-muted-foreground break-words">
+                      <p className="mt-1 flex min-w-0 items-start gap-1.5 text-[13px] leading-relaxed text-muted-foreground break-words">
                         {ev.stage === "extracting" && (
-                          <Globe className="h-3.5 w-3.5 shrink-0" />
+                          <Globe className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                         )}
-                        <span>{ev.details}</span>
+                        <span className="min-w-0 break-words">{ev.details}</span>
                       </p>
                     )}
                   </div>

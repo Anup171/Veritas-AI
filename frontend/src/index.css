@@ -113,6 +113,7 @@ body {
   line-height: 1.78;
   letter-spacing: -0.004em;
   max-width: 72ch;
+  overflow-wrap: anywhere;
 }
 
 .prose-research h1 {
@@ -232,19 +233,26 @@ body {
   font-family: var(--font-sans);
   width: 100%;
   border-collapse: collapse;
-  margin: 1.5rem 0;
+  margin: 0;
   font-size: 0.92rem;
   line-height: 1.55;
-  border: 1px solid var(--border);
-  border-radius: 0.625rem;
-  overflow: hidden;
 }
 
 .prose-research th,
 .prose-research td {
-  border: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
   padding: 0.7rem 0.95rem;
   text-align: left;
+}
+
+.prose-research th:last-child,
+.prose-research td:last-child {
+  border-right: none;
+}
+
+.prose-research tr:last-child td {
+  border-bottom: none;
 }
 
 .prose-research th {
