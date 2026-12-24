@@ -11,19 +11,14 @@ import {
   PanelLeft,
   Pencil,
   Search,
-  SlidersHorizontal,
   Sun,
   TerminalSquare,
-  X,
 } from "lucide-react";
-import {
-  Button,
-  Label,
-  Switch,
-} from "@/components/ui";
+import { Button } from "@/components/ui";
 import { Sidebar } from "@/components/Sidebar";
 import { OpenResearchLogo } from "@/components/Logo";
 import { EffortSelector } from "@/components/EffortSelector";
+import { ResearchParamsPopover } from "@/components/ResearchParamsPopover";
 import { SettingsModal, formatModelLabel } from "@/components/SettingsModal";
 import { ResearchProgress } from "@/components/ResearchProgress";
 import { ReportWorkspace } from "@/components/ReportWorkspace";
@@ -124,7 +119,6 @@ export default function App() {
     typeof window !== "undefined" ? window.innerWidth >= 1024 : true
   );
   const [settingsOpen, setSettingsOpen] = React.useState(false);
-  const [paramsOpen, setParamsOpen] = React.useState(false);
 
   const [config, setConfig] = React.useState<AppConfig | null>(null);
   const [userSettings, setUserSettings] = React.useState<UserSettings>(loadUserSettings);
@@ -263,7 +257,6 @@ export default function App() {
 
     if (topicOverride) setTopic(topicOverride);
 
-    setParamsOpen(false);
     setError(null);
     setResult(null);
     setActiveHistoryFile(null);
@@ -479,107 +472,6 @@ export default function App() {
 
               {/* Bottom-Docked Slim Composer matching OpenResearch */}
               <div className="mx-auto w-full max-w-3xl px-4 pb-5 pt-2">
-                {paramsOpen && (
-                  <div className="mb-2.5 rounded-xl border border-border bg-panel p-4 shadow-[0_12px_32px_rgba(0,0,0,0.28)]">
-                    <div className="mb-3 flex items-center justify-between">
-                      <span className="text-[13px] font-semibold text-text">
-                        Research Parameters
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setParamsOpen(false)}
-                        className="rounded p-0.5 text-subtext hover:text-text cursor-pointer"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <Label>Breadth (Queries)</Label>
-                          <span className="font-mono text-[13px] text-subtext tabular-nums">
-                            {maxQueries}
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={1}
-                          max={8}
-                          value={maxQueries}
-                          onChange={(e) => setMaxQueries(Number(e.target.value))}
-                          className="w-full accent-primary cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <Label>Results per Query</Label>
-                          <span className="font-mono text-[13px] text-subtext tabular-nums">
-                            {resultsPerQuery}
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={1}
-                          max={10}
-                          value={resultsPerQuery}
-                          onChange={(e) => setResultsPerQuery(Number(e.target.value))}
-                          className="w-full accent-primary cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <Label>Depth (Sections)</Label>
-                          <span className="font-mono text-[13px] text-subtext tabular-nums">
-                            {maxSections}
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={2}
-                          max={12}
-                          value={maxSections}
-                          onChange={(e) => setMaxSections(Number(e.target.value))}
-                          className="w-full accent-primary cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <Label>Min Credibility</Label>
-                          <span className="font-mono text-[13px] text-subtext tabular-nums">
-                            {minCredibility}/100
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={0}
-                          max={90}
-                          step={5}
-                          value={minCredibility}
-                          onChange={(e) => setMinCredibility(Number(e.target.value))}
-                          className="w-full accent-primary cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-between rounded-md border border-border-variant bg-background px-3.5 py-2.5 sm:col-span-2">
-                        <div>
-                          <Label htmlFor="cache-switch">7-Day Cache</Label>
-                          <p className="mt-0.5 text-xs text-subtext">
-                            Reuse matching cached reports
-                          </p>
-                        </div>
-                        <Switch
-                          id="cache-switch"
-                          checked={useCache}
-                          onCheckedChange={setUseCache}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -652,17 +544,25 @@ export default function App() {
                         placement="top"
                         variant="composer"
                       />
-                      <button
-                        type="button"
-                        onClick={() => setParamsOpen((v) => !v)}
-                        className="inline-flex items-center gap-1.5 rounded px-2 py-0.5 hover:bg-surface hover:text-text transition-colors cursor-pointer"
-                      >
-                        <SlidersHorizontal className="h-4 w-4" />
-                        <span className="tabular-nums">
-                          {maxQueries}q · {maxSections}s
-                        </span>
-                        <ChevronDown className="h-3.5 w-3.5 opacity-70" />
-                      </button>
+                      <ResearchParamsPopover
+                        maxQueries={maxQueries}
+                        resultsPerQuery={resultsPerQuery}
+                        maxSections={maxSections}
+                        minCredibility={minCredibility}
+                        useCache={useCache}
+                        onMaxQueriesChange={setMaxQueries}
+                        onResultsPerQueryChange={setResultsPerQuery}
+                        onMaxSectionsChange={setMaxSections}
+                        onMinCredibilityChange={setMinCredibility}
+                        onUseCacheChange={setUseCache}
+                        onResetDefaults={() => {
+                          setMaxQueries(3);
+                          setResultsPerQuery(3);
+                          setMaxSections(8);
+                          setMinCredibility(40);
+                          setUseCache(true);
+                        }}
+                      />
                     </div>
                   </div>
                 </form>
