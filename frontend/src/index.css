@@ -3,79 +3,87 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: #ffffff;
-  --foreground: #09090b;
-  --card: #ffffff;
-  --card-foreground: #09090b;
-  --popover: #ffffff;
-  --popover-foreground: #09090b;
+  --base: #ffffff;
+  --canvas: #faf8f4;
+  --panel: #f3f0ea;
+  --surface: #faf7f2;
+  --surface-bright: #fdfbfb;
+  --highlight: #fdf3f1;
+  --text: #1d1b1a;
+  --subtext: #737373;
+  --muted: #a1a1a1;
   --primary: #9a2036;
-  --primary-foreground: #ffffff;
-  --secondary: #f4f4f5;
-  --secondary-foreground: #09090b;
-  --muted: #f4f4f5;
-  --muted-foreground: #71717a;
-  --accent: #f4f4f5;
-  --accent-foreground: #09090b;
-  --destructive: #d94654;
-  --destructive-foreground: #ffffff;
-  --border: #e4e4e7;
-  --input: #d4d4d8;
-  --ring: #9a2036;
-  --canvas: #fafafa;
-  --primary-subtle: #fdf2f4;
+  --primary-subtle: #f7e9ec;
+  --secondary: #4a90e2;
+  --error: #e2a100;
+  --border: #d4d4d4;
+  --border-variant: #e5e5e5;
+  --accent-red: #d94654;
+  --accent-green: #5eb64c;
+  --accent-amber: #da9100;
+  --accent-red-subtle: #fbe3e5;
+  --accent-green-subtle: #e7f4e5;
+  --accent-amber-subtle: #fff3e1;
+  --dots-muted: #e3ded5;
+  --dots-strong: #bdb6a8;
   --radius: 0.5rem;
 }
 
 .dark {
-  --background: #09090b;
-  --foreground: #fafafa;
-  --card: #0c0c0f;
-  --card-foreground: #fafafa;
-  --popover: #0c0c0f;
-  --popover-foreground: #fafafa;
-  --primary: #9a2036;
-  --primary-foreground: #ffffff;
-  --secondary: #18181b;
-  --secondary-foreground: #fafafa;
-  --muted: #18181b;
-  --muted-foreground: #a1a1aa;
-  --accent: #18181b;
-  --accent-foreground: #fafafa;
-  --destructive: #d94654;
-  --destructive-foreground: #ffffff;
-  --border: #27272a;
-  --input: #27272a;
-  --ring: #e11d48;
-  --canvas: #0c0c0f;
-  --primary-subtle: #2a1218;
+  --base: #0e0c0c;
+  --canvas: #141110;
+  --panel: #221f1e;
+  --surface: #1d1b1a;
+  --surface-bright: #130f0f;
+  --highlight: #393433;
+  --text: #e6e1e0;
+  --subtext: #a68e8b;
+  --muted: #737373;
+  --primary: #ffb3ad;
+  --primary-subtle: #33191b;
+  --secondary: #3e7fcf;
+  --error: #ffb951;
+  --border: #525252;
+  --border-variant: #404040;
+  --accent-red: #d94654;
+  --accent-green: #5eb64c;
+  --accent-amber: #e67e22;
+  --accent-red-subtle: #3b2325;
+  --accent-green-subtle: #233323;
+  --accent-amber-subtle: #382e22;
+  --dots-muted: #252525;
+  --dots-strong: #555555;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
+  --color-background: var(--base);
+  --color-foreground: var(--text);
   --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
+  --color-surface: var(--surface);
+  --color-surface-bright: var(--surface-bright);
+  --color-highlight: var(--highlight);
+  --color-text: var(--text);
+  --color-subtext: var(--subtext);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--base);
   --color-primary-subtle: var(--primary-subtle);
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-secondary: var(--surface);
+  --color-secondary-foreground: var(--text);
+  --color-link: var(--secondary);
+  --color-accent: var(--surface);
+  --color-accent-foreground: var(--text);
+  --color-destructive: var(--accent-red);
+  --color-destructive-foreground: #ffffff;
+  --color-border: var(--border);
+  --color-border-variant: var(--border-variant);
+  --color-input: var(--border);
+  --color-ring: var(--text);
+  --color-dots-muted: var(--dots-muted);
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-serif: ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 }
 
 * {
@@ -84,18 +92,26 @@
 
 html,
 body {
-  background-color: var(--background);
-  color: var(--foreground);
+  background-color: var(--base);
+  color: var(--text);
   font-family: var(--font-sans);
   font-size: 15px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Custom subtle scrollbars */
+.bg-dots {
+  --dot-color: var(--dots-muted);
+  --dot-size: 1px;
+  --dot-gap: 32px;
+  background-image: radial-gradient(circle, var(--dot-color) var(--dot-size), transparent var(--dot-size));
+  background-size: var(--dot-gap) var(--dot-gap);
+}
+
+/* Quiet scrollbars matching openresearch.sh */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-track {
@@ -103,74 +119,71 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--muted-foreground) 30%, transparent);
-  border-radius: 9999px;
+  background: var(--border);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 6px;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--muted-foreground) 50%, transparent);
-}
-
-/* OpenResearch-styled Report Typography */
+/* OpenResearch editorial report typography */
 .prose-research {
-  color: var(--foreground);
+  color: var(--text);
   font-family: var(--font-sans);
-  font-size: 1rem;
-  line-height: 1.75;
-  letter-spacing: -0.006em;
+  font-size: 0.96875rem;
+  line-height: 1.72;
   max-width: 72ch;
   overflow-wrap: anywhere;
 }
 
 .prose-research h1 {
   font-family: var(--font-sans);
-  font-size: 1.95rem;
+  font-size: 1.875rem;
   font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1.2;
   margin-top: 0;
   margin-bottom: 1.15rem;
   padding-bottom: 0.75rem;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-variant);
 }
 
 .prose-research h2 {
   font-family: var(--font-sans);
-  font-size: 1.4rem;
+  font-size: 1.35rem;
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   line-height: 1.3;
-  margin-top: 2.2rem;
-  margin-bottom: 0.85rem;
+  margin-top: 2.1rem;
+  margin-bottom: 0.8rem;
   padding-bottom: 0.4rem;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-variant);
 }
 
 .prose-research h3 {
   font-family: var(--font-sans);
-  font-size: 1.12rem;
+  font-size: 1.075rem;
   font-weight: 600;
   letter-spacing: -0.015em;
-  margin-top: 1.7rem;
-  margin-bottom: 0.55rem;
+  margin-top: 1.6rem;
+  margin-bottom: 0.5rem;
 }
 
 .prose-research p {
-  margin-top: 0.9rem;
-  margin-bottom: 0.9rem;
-  color: color-mix(in srgb, var(--foreground) 92%, transparent);
+  margin-top: 0.85rem;
+  margin-bottom: 0.85rem;
+  color: var(--text);
 }
 
 .prose-research strong {
   font-weight: 600;
-  color: var(--foreground);
+  color: var(--text);
 }
 
 .prose-research ul,
 .prose-research ol {
-  margin-top: 0.85rem;
-  margin-bottom: 0.95rem;
-  padding-left: 1.5rem;
+  margin-top: 0.8rem;
+  margin-bottom: 0.9rem;
+  padding-left: 1.45rem;
 }
 
 .prose-research ul {
@@ -182,13 +195,13 @@ body {
 }
 
 .prose-research li {
-  margin-top: 0.4rem;
-  margin-bottom: 0.4rem;
-  padding-left: 0.2rem;
+  margin-top: 0.35rem;
+  margin-bottom: 0.35rem;
+  padding-left: 0.15rem;
 }
 
 .prose-research a {
-  color: #4a90e2;
+  color: var(--secondary);
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
@@ -196,43 +209,38 @@ body {
   word-break: break-word;
 }
 
-.dark .prose-research a {
-  color: #60a5fa;
-}
-
 .prose-research blockquote {
-  border-left: 3px solid var(--primary);
-  padding-left: 1.1rem;
-  margin: 1.25rem 0;
-  color: var(--muted-foreground);
-  font-style: italic;
+  border-left: 2px solid var(--primary);
+  padding-left: 1rem;
+  margin: 1.2rem 0;
+  color: var(--subtext);
 }
 
 .prose-research code {
   font-family: var(--font-mono);
-  font-size: 0.85em;
-  background-color: var(--secondary);
-  padding: 0.16rem 0.4rem;
-  border-radius: 0.35rem;
-  border: 1px solid var(--border);
+  font-size: 0.84em;
+  background-color: var(--surface);
+  padding: 0.14rem 0.38rem;
+  border-radius: 0.375rem;
+  border: 1px solid var(--border-variant);
 }
 
 .prose-research pre {
   font-family: var(--font-mono);
-  background-color: var(--secondary);
-  border: 1px solid var(--border);
-  border-radius: 0.625rem;
-  padding: 1.1rem 1.2rem;
+  background-color: var(--surface);
+  border: 1px solid var(--border-variant);
+  border-radius: 0.5rem;
+  padding: 1rem 1.15rem;
   overflow-x: auto;
-  margin: 1.25rem 0;
+  margin: 1.2rem 0;
 }
 
 .prose-research pre code {
   background: transparent;
   border: none;
   padding: 0;
-  font-size: 0.86rem;
-  line-height: 1.65;
+  font-size: 0.85rem;
+  line-height: 1.6;
 }
 
 .prose-research table {
@@ -240,20 +248,20 @@ body {
   width: 100%;
   border-collapse: collapse;
   margin: 0;
-  font-size: 0.92rem;
-  line-height: 1.55;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 
 .prose-research th,
 .prose-research td {
-  border-bottom: 1px solid var(--border);
-  border-right: 1px solid var(--border);
-  padding: 0.7rem 0.95rem;
+  border-bottom: 1px solid var(--border-variant);
+  border-right: 1px solid var(--border-variant);
+  padding: 0.65rem 0.9rem;
   text-align: left;
 }
 
 .prose-research th {
-  background-color: var(--secondary);
+  background-color: var(--surface);
   font-weight: 600;
 }
 
@@ -268,7 +276,7 @@ body {
 
 .prose-research hr {
   border: none;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-variant);
   margin: 1.75rem 0;
 }
 

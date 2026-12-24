@@ -2,18 +2,16 @@ import * as React from "react";
 import {
   AlertCircle,
   ArrowRight,
-  BookOpen,
+  ArrowUpRight,
   Compass,
   Loader2,
   Moon,
   PanelLeft,
   Settings,
   SlidersHorizontal,
-  Sparkles,
   Sun,
 } from "lucide-react";
 import {
-  Badge,
   Button,
   Card,
   Label,
@@ -267,7 +265,7 @@ export default function App() {
   const showWorkspace = isRunning || events.length > 0 || result !== null;
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
+    <div className="flex h-dvh w-full overflow-hidden bg-background text-text">
       <Sidebar
         open={sidebarOpen}
         onCloseMobile={() => setSidebarOpen(false)}
@@ -280,8 +278,8 @@ export default function App() {
       />
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Top Navbar */}
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-card/60 px-4 backdrop-blur-md">
+        {/* Top Navbar matching openresearch.sh */}
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-border-variant bg-background px-4 sm:px-6">
           <div className="flex items-center gap-2.5">
             <Button
               type="button"
@@ -295,12 +293,9 @@ export default function App() {
             </Button>
             <div className="flex items-center gap-2">
               {!sidebarOpen && <OpenResearchLogo className="h-5 w-5 shrink-0" />}
-              <span className="text-[15px] font-semibold tracking-tight">
+              <span className="text-base font-bold tracking-tight text-text">
                 Deep Research
               </span>
-              <Badge variant="outline" className="hidden sm:inline-flex">
-                VeritasAI
-              </Badge>
             </div>
           </div>
 
@@ -309,7 +304,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSettingsOpen(true)}
-                className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary/50 px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-subtext hover:bg-surface hover:text-text transition-colors cursor-pointer"
               >
                 <Compass className="h-3.5 w-3.5" />
                 <span className="font-mono">
@@ -346,16 +341,16 @@ export default function App() {
         </header>
 
         {/* Main Scrollable Area */}
-        <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-8 lg:px-12">
+        <main className="flex-1 overflow-y-auto bg-dots px-4 py-8 sm:px-8 lg:px-12">
           <div className="mx-auto max-w-5xl space-y-6">
             {/* Error Banner */}
             {error && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3.5 text-sm text-red-700 dark:text-red-400">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[var(--accent-red)]/40 bg-[var(--accent-red-subtle)] px-4 py-3 text-sm text-[var(--accent-red)]">
                 <div className="flex items-start gap-2.5">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   <div>
-                    <p className="font-medium">Research Error</p>
-                    <p className="text-[13px] opacity-90">{error}</p>
+                    <p className="font-semibold">Research Error</p>
+                    <p className="text-xs opacity-90">{error}</p>
                   </div>
                 </div>
                 <Button
@@ -371,22 +366,18 @@ export default function App() {
 
             {/* Prompt & Configuration Card */}
             {!showWorkspace ? (
-              <div className="mx-auto max-w-3xl pt-6 sm:pt-12 space-y-7">
-                <div className="space-y-3 text-center">
-                  <div className="mx-auto inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary-subtle px-3.5 py-1 text-[13px] font-medium text-primary dark:text-[#ffb3ad]">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    Autonomous Multi-Agent Research
-                  </div>
-                  <h1 className="text-3xl font-semibold tracking-[-0.03em] sm:text-5xl leading-[1.08]">
-                    What would you like to research?
+              <div className="mx-auto max-w-3xl pt-6 sm:pt-12 space-y-8">
+                <div className="space-y-4">
+                  <h1 className="font-semibold tracking-[-0.04em] text-balance text-4xl sm:text-5xl leading-[1.06] text-text">
+                    Deep research with verifiable sources.
                   </h1>
-                  <p className="mx-auto max-w-xl text-[15px] leading-relaxed text-muted-foreground">
-                    VeritasAI plans targeted queries, evaluates source credibility,
+                  <p className="max-w-2xl text-base/relaxed text-subtext">
+                    Plans targeted search queries, scores source credibility,
                     synthesizes findings, and writes a citation-backed report.
                   </p>
                 </div>
 
-                <Card className="p-5 sm:p-6 space-y-4">
+                <Card className="border-border bg-background p-5 space-y-4">
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -404,46 +395,49 @@ export default function App() {
                           runResearch();
                         }
                       }}
-                      placeholder="Enter a research topic, question, or comparison (e.g., 'Compare Rust vs Go for high-throughput microservices in 2025')..."
+                      placeholder="Enter a research topic, technical question, or comparison..."
                       className="resize-none"
                     />
 
-                    {/* Toggle + Submit Row */}
+                    {/* Controls Toggle + Submit Row */}
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <button
                         type="button"
                         onClick={() => setShowAdvanced((v) => !v)}
-                        className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-subtext hover:text-text transition-colors cursor-pointer"
                       >
-                        <SlidersHorizontal className="h-4 w-4" />
-                        {showAdvanced ? "Hide" : "Show"} Breadth & Depth Controls
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                        {showAdvanced ? "Hide" : "Show"} parameters
                       </button>
 
-                      <div className="flex items-center gap-2.5">
-                        <span className="hidden sm:inline text-xs text-muted-foreground">
-                          Ctrl + Enter
+                      <Button
+                        type="submit"
+                        disabled={!topic.trim() || isRunning}
+                      >
+                        {isRunning ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <ArrowRight className="h-4 w-4" />
+                        )}
+                        Start Research
+                        <span className="hidden sm:inline-flex items-center gap-0.5 ml-1">
+                          <kbd className="grid h-[1.4em] min-w-[1.4em] place-items-center border border-current/40 px-[0.3em] font-mono text-[0.7em]">
+                            ⌃
+                          </kbd>
+                          <kbd className="grid h-[1.4em] min-w-[1.4em] place-items-center border border-current/40 px-[0.3em] font-mono text-[0.7em]">
+                            ↵
+                          </kbd>
                         </span>
-                        <Button
-                          type="submit"
-                          disabled={!topic.trim() || isRunning}
-                        >
-                          {isRunning ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <ArrowRight className="h-4 w-4" />
-                          )}
-                          Start Research
-                        </Button>
-                      </div>
+                      </Button>
                     </div>
 
                     {/* Breadth & Depth Parameters */}
                     {showAdvanced && (
-                      <div className="grid grid-cols-1 gap-4 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-3">
+                      <div className="grid grid-cols-1 gap-4 border-t border-border-variant pt-4 sm:grid-cols-2 lg:grid-cols-3">
                         <div className="space-y-2">
                           <div className="flex items-center justify-between">
                             <Label>Breadth (Queries)</Label>
-                            <span className="font-mono text-xs text-muted-foreground">
+                            <span className="font-mono text-xs text-subtext tabular-nums">
                               {maxQueries}
                             </span>
                           </div>
@@ -460,7 +454,7 @@ export default function App() {
                         <div className="space-y-2">
                           <div className="flex items-center justify-between">
                             <Label>Results per Query</Label>
-                            <span className="font-mono text-xs text-muted-foreground">
+                            <span className="font-mono text-xs text-subtext tabular-nums">
                               {resultsPerQuery}
                             </span>
                           </div>
@@ -479,7 +473,7 @@ export default function App() {
                         <div className="space-y-2">
                           <div className="flex items-center justify-between">
                             <Label>Depth (Sections)</Label>
-                            <span className="font-mono text-xs text-muted-foreground">
+                            <span className="font-mono text-xs text-subtext tabular-nums">
                               {maxSections}
                             </span>
                           </div>
@@ -496,7 +490,7 @@ export default function App() {
                         <div className="space-y-2">
                           <div className="flex items-center justify-between">
                             <Label>Min Credibility</Label>
-                            <span className="font-mono text-xs text-muted-foreground">
+                            <span className="font-mono text-xs text-subtext tabular-nums">
                               {minCredibility}/100
                             </span>
                           </div>
@@ -513,11 +507,11 @@ export default function App() {
                           />
                         </div>
 
-                        <div className="flex items-center justify-between rounded-lg border border-border bg-secondary/35 px-3.5 py-2.5 sm:col-span-2">
+                        <div className="flex items-center justify-between rounded-md border border-border-variant bg-surface px-3.5 py-2.5 sm:col-span-2">
                           <div>
                             <Label htmlFor="cache-switch">7-Day Cache</Label>
-                            <p className="mt-0.5 text-xs text-muted-foreground">
-                              Reuse matching research reports ({citationStyle.toUpperCase()} citations)
+                            <p className="mt-0.5 text-xs text-subtext">
+                              Reuse matching reports ({citationStyle.toUpperCase()})
                             </p>
                           </div>
                           <Switch
@@ -531,21 +525,21 @@ export default function App() {
                   </form>
                 </Card>
 
-                {/* Example Topic Chips */}
-                <div className="space-y-2.5">
-                  <p className="text-center text-[13px] text-muted-foreground">
-                    Try an example research topic
+                {/* Example Topic Tiles matching openresearch.sh */}
+                <div className="space-y-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-subtext">
+                    Examples
                   </p>
-                  <div className="flex flex-wrap items-center justify-center gap-2">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     {EXAMPLE_TOPICS.map((example) => (
                       <button
                         key={example}
                         type="button"
                         onClick={() => runResearch(example)}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-2 text-[13px] text-muted-foreground hover:border-foreground/30 hover:text-foreground transition-colors cursor-pointer"
+                        className="group flex items-start justify-between gap-3 rounded-[10px] border border-border bg-background p-3.5 text-left text-sm font-medium text-text transition-colors hover:border-border-variant hover:bg-surface cursor-pointer"
                       >
-                        <BookOpen className="h-3.5 w-3.5 shrink-0" />
-                        <span>{example}</span>
+                        <span className="leading-snug">{example}</span>
+                        <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-subtext group-hover:text-text transition-colors" />
                       </button>
                     ))}
                   </div>
@@ -556,10 +550,10 @@ export default function App() {
               <div className="space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-subtext">
                       Research Workspace
                     </p>
-                    <h1 className="text-2xl font-semibold tracking-[-0.025em] sm:text-3xl break-words">
+                    <h1 className="text-2xl font-semibold tracking-[-0.03em] sm:text-3xl break-words text-text">
                       {result?.topic || activeTopic}
                     </h1>
                   </div>

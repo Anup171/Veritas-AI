@@ -16,28 +16,29 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = "default", size = "default", ...props }, ref) => {
     const variants: Record<NonNullable<ButtonProps["variant"]>, string> = {
       default:
-        "bg-primary text-primary-foreground shadow-xs hover:opacity-90",
+        "border border-primary bg-primary text-background font-semibold hover:bg-[color-mix(in_oklab,var(--primary)_88%,var(--text))] hover:border-[color-mix(in_oklab,var(--primary)_88%,var(--text))]",
       secondary:
-        "bg-secondary text-secondary-foreground hover:bg-secondary/80 border border-border",
+        "border border-border bg-surface text-text font-semibold hover:bg-panel",
       outline:
-        "border border-border bg-transparent hover:bg-accent hover:text-accent-foreground",
-      ghost: "hover:bg-accent hover:text-accent-foreground",
+        "border border-border bg-background text-text font-semibold hover:bg-surface",
+      ghost:
+        "text-subtext font-medium hover:text-text hover:bg-surface",
       destructive:
-        "bg-destructive text-destructive-foreground hover:opacity-90",
+        "border border-[var(--accent-red)] bg-[var(--accent-red)] text-white font-semibold hover:opacity-90",
     };
 
     const sizes: Record<NonNullable<ButtonProps["size"]>, string> = {
-      default: "h-10 px-4 py-2 text-sm",
-      sm: "h-8.5 rounded-lg px-3 text-[13px]",
-      lg: "h-11 rounded-lg px-5 text-[15px]",
-      icon: "h-9 w-9",
+      default: "h-9 rounded-lg px-4 py-2 text-sm",
+      sm: "h-8 rounded-md px-3 text-xs",
+      lg: "h-10 rounded-lg px-5 text-sm",
+      icon: "h-8 w-8 rounded-md",
     };
 
     return (
       <button
         ref={ref}
         className={cn(
-          "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
+          "inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors outline-none focus-visible:border-text disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer",
           variants[variant],
           sizes[size],
           className
@@ -56,7 +57,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-xl border border-border bg-card text-card-foreground shadow-xs",
+        "rounded-[10px] border border-border-variant bg-background text-text",
         className
       )}
       {...props}
@@ -72,21 +73,21 @@ export function Badge({
   variant?: "default" | "secondary" | "outline" | "success" | "warning" | "danger";
 }) {
   const styles = {
-    default: "bg-primary text-primary-foreground border-transparent",
-    secondary: "bg-secondary text-secondary-foreground border-border",
-    outline: "bg-transparent text-muted-foreground border-border",
+    default: "bg-primary text-background border-primary",
+    secondary: "bg-surface text-text border-border-variant",
+    outline: "bg-background text-subtext border-border",
     success:
-      "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25",
+      "bg-[var(--accent-green-subtle)] text-[var(--accent-green)] border-[color-mix(in_srgb,var(--accent-green)_30%,transparent)]",
     warning:
-      "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/25",
+      "bg-[var(--accent-amber-subtle)] text-[var(--accent-amber)] border-[color-mix(in_srgb,var(--accent-amber)_30%,transparent)]",
     danger:
-      "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/25",
+      "bg-[var(--accent-red-subtle)] text-[var(--accent-red)] border-[color-mix(in_srgb,var(--accent-red)_30%,transparent)]",
   };
 
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium",
+        "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold tabular-nums",
         styles[variant],
         className
       )}
@@ -102,7 +103,7 @@ export const Input = React.forwardRef<
   <input
     ref={ref}
     className={cn(
-      "flex h-10 w-full rounded-lg border border-input bg-background px-3.5 py-2 text-sm shadow-2xs transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+      "flex h-9 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-text transition-colors outline-none placeholder:text-muted focus:border-text disabled:cursor-not-allowed disabled:opacity-50",
       className
     )}
     {...props}
@@ -117,7 +118,7 @@ export const Textarea = React.forwardRef<
   <textarea
     ref={ref}
     className={cn(
-      "flex w-full rounded-lg border border-input bg-background px-4 py-3 text-[15px] leading-relaxed shadow-2xs transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+      "flex w-full rounded-md border border-border bg-background px-3.5 py-2.5 text-[15px] leading-relaxed text-text transition-colors outline-none placeholder:text-muted focus:border-text disabled:cursor-not-allowed disabled:opacity-50",
       className
     )}
     {...props}
@@ -132,7 +133,7 @@ export function Label({
   return (
     <label
       className={cn(
-        "text-[13px] font-medium leading-none text-foreground/90",
+        "text-xs font-semibold leading-none text-text",
         className
       )}
       {...props}
@@ -147,7 +148,7 @@ export function Select({
   return (
     <select
       className={cn(
-        "flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+        "flex h-9 w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-text transition-colors outline-none focus:border-text disabled:cursor-not-allowed disabled:opacity-50",
         className
       )}
       {...props}
@@ -175,13 +176,13 @@ export function Switch({
       disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
-        "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
-        checked ? "bg-primary" : "bg-neutral-300 dark:bg-neutral-700"
+        "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors outline-none focus-visible:border-text disabled:cursor-not-allowed disabled:opacity-50",
+        checked ? "bg-primary" : "bg-border"
       )}
     >
       <span
         className={cn(
-          "pointer-events-none block h-4 w-4 rounded-full bg-background shadow-sm transition-transform",
+          "pointer-events-none block h-4 w-4 rounded-full bg-background transition-transform",
           checked ? "translate-x-4" : "translate-x-0.5"
         )}
       />
@@ -214,19 +215,19 @@ export function Dialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
       <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+        className="fixed inset-0 bg-text/70"
         onClick={onClose}
       />
-      <div className="relative z-10 w-full max-w-lg max-h-[88vh] overflow-y-auto rounded-xl border border-border bg-card p-6 text-card-foreground shadow-xl">
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-border">
+      <div className="relative z-10 w-full max-w-lg max-h-[88vh] overflow-y-auto rounded-[10px] border border-border bg-background p-6 text-text shadow-[0_12px_32px_rgba(0,0,0,0.18)]">
+        <div className="flex items-start justify-between gap-4 pb-4 border-b border-border-variant">
           <div>
-            <h2 className="text-lg font-semibold tracking-tight">
+            <h2 className="text-base font-semibold tracking-tight">
               {title}
             </h2>
             {description && (
-              <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+              <p className="mt-1 text-xs leading-relaxed text-subtext">
                 {description}
               </p>
             )}

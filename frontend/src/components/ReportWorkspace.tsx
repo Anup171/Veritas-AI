@@ -4,7 +4,6 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
-import { preprocessMathMarkdown } from "@/lib/markdownMath";
 import {
   Check,
   Copy,
@@ -20,6 +19,7 @@ import {
 } from "lucide-react";
 import { Badge, Button, Card, cn } from "@/components/ui";
 import { downloadReportExport } from "@/lib/api";
+import { preprocessMathMarkdown } from "@/lib/markdownMath";
 import type { ResearchResult, SourceItem } from "@/types/research";
 
 interface ReportWorkspaceProps {
@@ -98,38 +98,50 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
       {hasRichDetails && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Card className="p-3.5">
-            <p className="text-xs text-muted-foreground">Unique Sources</p>
-            <p className="mt-1 text-xl font-semibold tracking-tight">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-subtext">
+              Sources
+            </p>
+            <p className="mt-1 text-xl font-semibold tracking-tight tabular-nums">
               {metrics.total_sources}
             </p>
           </Card>
           <Card className="p-3.5">
-            <p className="text-xs text-muted-foreground">High Credibility</p>
-            <p className="mt-1 text-xl font-semibold tracking-tight text-emerald-600 dark:text-emerald-400">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-subtext">
+              High Credibility
+            </p>
+            <p className="mt-1 text-xl font-semibold tracking-tight tabular-nums text-[var(--accent-green)]">
               {metrics.high_credibility}
             </p>
           </Card>
           <Card className="p-3.5">
-            <p className="text-xs text-muted-foreground">Key Findings</p>
-            <p className="mt-1 text-xl font-semibold tracking-tight">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-subtext">
+              Findings
+            </p>
+            <p className="mt-1 text-xl font-semibold tracking-tight tabular-nums">
               {metrics.findings_count}
             </p>
           </Card>
           <Card className="p-3.5">
-            <p className="text-xs text-muted-foreground">Sections</p>
-            <p className="mt-1 text-xl font-semibold tracking-tight">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-subtext">
+              Sections
+            </p>
+            <p className="mt-1 text-xl font-semibold tracking-tight tabular-nums">
               {metrics.sections_count}
             </p>
           </Card>
           <Card className="p-3.5">
-            <p className="text-xs text-muted-foreground">Duration</p>
-            <p className="mt-1 font-mono text-xl font-semibold tracking-tight">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-subtext">
+              Duration
+            </p>
+            <p className="mt-1 font-mono text-xl font-semibold tracking-tight tabular-nums">
               {metrics.elapsed_seconds}s
             </p>
           </Card>
           <Card className="p-3.5">
-            <p className="text-xs text-muted-foreground">Tokens Used</p>
-            <p className="mt-1 font-mono text-xl font-semibold tracking-tight">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-subtext">
+              Tokens
+            </p>
+            <p className="mt-1 font-mono text-xl font-semibold tracking-tight tabular-nums">
               {metrics.total_tokens.toLocaleString()}
             </p>
           </Card>
@@ -137,18 +149,18 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
       )}
 
       {/* Workspace Card */}
-      <Card className="overflow-hidden">
-        {/* Toolbar + Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-secondary/35 px-4 py-3">
-          <div className="flex flex-wrap items-center gap-1 rounded-lg bg-secondary p-1 border border-border">
+      <Card className="overflow-hidden border-border">
+        {/* Toolbar + Segment Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-variant bg-surface px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-1 rounded-md border border-border-variant bg-panel p-1">
             <button
               type="button"
               onClick={() => setTab("report")}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors cursor-pointer",
+                "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                 tab === "report"
-                  ? "bg-background text-foreground shadow-2xs"
-                  : "text-muted-foreground hover:text-foreground"
+                  ? "bg-background text-text"
+                  : "text-subtext hover:text-text"
               )}
             >
               <FileText className="h-3.5 w-3.5" />
@@ -160,15 +172,15 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
                 type="button"
                 onClick={() => setTab("sources")}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors cursor-pointer",
+                  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                   tab === "sources"
-                    ? "bg-background text-foreground shadow-2xs"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "bg-background text-text"
+                    : "text-subtext hover:text-text"
                 )}
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
                 Sources
-                <span className="rounded bg-secondary px-1.5 py-0 text-xs">
+                <span className="font-mono text-[11px] text-subtext tabular-nums">
                   {result.sources.length}
                 </span>
               </button>
@@ -179,15 +191,15 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
                 type="button"
                 onClick={() => setTab("findings")}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors cursor-pointer",
+                  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                   tab === "findings"
-                    ? "bg-background text-foreground shadow-2xs"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "bg-background text-text"
+                    : "text-subtext hover:text-text"
                 )}
               >
                 <Lightbulb className="h-3.5 w-3.5" />
                 Findings
-                <span className="rounded bg-secondary px-1.5 py-0 text-xs">
+                <span className="font-mono text-[11px] text-subtext tabular-nums">
                   {result.key_findings.length}
                 </span>
               </button>
@@ -198,10 +210,10 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
                 type="button"
                 onClick={() => setTab("plan")}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors cursor-pointer",
+                  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                   tab === "plan"
-                    ? "bg-background text-foreground shadow-2xs"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "bg-background text-text"
+                    : "text-subtext hover:text-text"
                 )}
               >
                 <ListChecks className="h-3.5 w-3.5" />
@@ -220,7 +232,7 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
               onClick={handleCopy}
             >
               {copied ? (
-                <Check className="h-3.5 w-3.5 text-emerald-500" />
+                <Check className="h-3.5 w-3.5 text-[var(--accent-green)]" />
               ) : (
                 <Copy className="h-3.5 w-3.5" />
               )}
@@ -278,7 +290,7 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
                     </a>
                   ),
                   table: ({ children, ...props }) => (
-                    <div className="my-6 w-full overflow-x-auto rounded-lg border border-border">
+                    <div className="my-6 w-full overflow-x-auto rounded-md border border-border-variant">
                       <table {...props}>{children}</table>
                     </div>
                   ),
@@ -293,13 +305,13 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
             <div className="mx-auto max-w-4xl space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="relative flex-1 min-w-[220px] max-w-sm">
-                  <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                  <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" />
                   <input
                     type="text"
                     value={sourceFilter}
                     onChange={(e) => setSourceFilter(e.target.value)}
                     placeholder="Filter sources by title, domain, or snippet..."
-                    className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-9 w-full rounded-md border border-border bg-background pl-9 pr-3 text-sm text-text outline-none placeholder:text-muted focus:border-text transition-colors"
                   />
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -308,9 +320,12 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
                       key={lvl}
                       type="button"
                       size="sm"
-                      variant={credFilter === lvl ? "default" : "outline"}
+                      variant={credFilter === lvl ? "secondary" : "outline"}
                       onClick={() => setCredFilter(lvl)}
-                      className="capitalize"
+                      className={cn(
+                        "capitalize",
+                        credFilter === lvl && "border-text"
+                      )}
                     >
                       {lvl}
                     </Button>
@@ -318,34 +333,34 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
                 </div>
               </div>
 
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 {filteredSources.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-muted-foreground">
+                  <p className="py-8 text-center text-sm text-subtext">
                     No sources match your current filter.
                   </p>
                 ) : (
                   filteredSources.map((src) => (
                     <div
                       key={`${src.index}-${src.url}`}
-                      className="overflow-hidden rounded-lg border border-border bg-secondary/20 p-4 transition-colors hover:bg-secondary/40"
+                      className="overflow-hidden rounded-md border border-border-variant bg-background p-4 transition-colors hover:bg-surface"
                     >
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0 flex-1">
                           <div className="flex items-start gap-2 min-w-0">
-                            <span className="shrink-0 pt-0.5 font-mono text-[13px] text-muted-foreground">
+                            <span className="shrink-0 pt-0.5 font-mono text-xs text-subtext tabular-nums">
                               #{src.index}
                             </span>
                             <a
                               href={src.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="min-w-0 flex-1 text-[15px] font-medium leading-snug text-foreground hover:underline break-words"
+                              className="min-w-0 flex-1 text-[15px] font-medium leading-snug text-text hover:underline break-words"
                             >
                               <span>{src.title}</span>
-                              <ExternalLink className="ml-1.5 inline-block h-3.5 w-3.5 align-text-bottom text-muted-foreground" />
+                              <ExternalLink className="ml-1.5 inline-block h-3.5 w-3.5 align-text-bottom text-subtext" />
                             </a>
                           </div>
-                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-subtext">
                             <span className="inline-flex min-w-0 max-w-full items-center gap-1 font-mono">
                               <Link2 className="h-3 w-3 shrink-0" />
                               <span className="truncate">{src.domain || src.url}</span>
@@ -360,7 +375,7 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
                         <div className="shrink-0 self-start">{credBadge(src)}</div>
                       </div>
                       {src.snippet && (
-                        <p className="mt-2.5 text-[14px] leading-relaxed text-muted-foreground break-words">
+                        <p className="mt-2.5 text-sm leading-relaxed text-subtext break-words">
                           {src.snippet}
                         </p>
                       )}
@@ -372,16 +387,16 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
           )}
 
           {tab === "findings" && (
-            <div className="mx-auto max-w-3xl space-y-3">
+            <div className="mx-auto max-w-3xl space-y-2.5">
               {result.key_findings.map((finding, idx) => (
                 <div
                   key={idx}
-                  className="flex items-start gap-3.5 rounded-lg border border-border bg-secondary/20 p-4"
+                  className="flex items-start gap-3.5 rounded-md border border-border-variant bg-background p-4"
                 >
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-secondary font-mono text-xs font-semibold mt-0.5">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border-variant bg-surface font-mono text-xs font-semibold text-text tabular-nums mt-0.5">
                     {idx + 1}
                   </span>
-                  <p className="min-w-0 flex-1 text-[15px] leading-relaxed text-foreground/95 break-words">
+                  <p className="min-w-0 flex-1 text-[15px] leading-relaxed text-text break-words">
                     {finding}
                   </p>
                 </div>
@@ -392,14 +407,14 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
           {tab === "plan" && result.plan && (
             <div className="mx-auto max-w-3xl space-y-6">
               <div>
-                <h3 className="text-base font-semibold tracking-tight">
+                <h3 className="text-sm font-semibold uppercase tracking-wider text-subtext">
                   Research Objectives
                 </h3>
-                <ul className="mt-3 space-y-2.5">
+                <ul className="mt-3 space-y-2">
                   {result.plan.objectives.map((obj, idx) => (
                     <li
                       key={idx}
-                      className="flex items-start gap-2.5 text-[15px] leading-relaxed text-foreground/90"
+                      className="flex items-start gap-2.5 text-[15px] leading-relaxed text-text"
                     >
                       <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
                       <span>{obj}</span>
@@ -409,19 +424,19 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
               </div>
 
               <div>
-                <h3 className="text-base font-semibold tracking-tight">
+                <h3 className="text-sm font-semibold uppercase tracking-wider text-subtext">
                   Generated Search Queries
                 </h3>
-                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   {result.plan.search_queries.map((sq, idx) => (
                     <div
                       key={idx}
-                      className="min-w-0 rounded-lg border border-border bg-secondary/20 p-3.5"
+                      className="min-w-0 rounded-md border border-border-variant bg-surface p-3.5"
                     >
-                      <p className="font-mono text-[13px] font-medium text-foreground break-words">
+                      <p className="font-mono text-xs font-medium text-text break-words">
                         {sq.query}
                       </p>
-                      <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground break-words">
+                      <p className="mt-1.5 text-xs leading-relaxed text-subtext break-words">
                         {sq.purpose}
                       </p>
                     </div>
@@ -430,10 +445,10 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
               </div>
 
               <div>
-                <h3 className="text-base font-semibold tracking-tight">
+                <h3 className="text-sm font-semibold uppercase tracking-wider text-subtext">
                   Planned Report Outline
                 </h3>
-                <ol className="mt-3 space-y-2 list-decimal pl-5 text-[15px] leading-relaxed text-foreground/90">
+                <ol className="mt-3 space-y-1.5 list-decimal pl-5 text-[15px] leading-relaxed text-text">
                   {result.plan.report_outline.map((sec, idx) => (
                     <li key={idx}>{sec}</li>
                   ))}

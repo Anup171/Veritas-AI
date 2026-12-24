@@ -142,11 +142,11 @@ export function SettingsModal({
       open={open}
       onClose={onClose}
       title="Model & Research Settings"
-      description="Only settings relevant to your active model and search providers are shown."
+      description="Configure your active model provider, search engine, and citation style."
     >
       <form onSubmit={handleSubmit} className="space-y-5">
         {error && (
-          <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-[13px] text-red-600 dark:text-red-400">
+          <div className="rounded-md border border-[var(--accent-red)]/40 bg-[var(--accent-red-subtle)] px-3.5 py-2.5 text-xs text-[var(--accent-red)]">
             {error}
           </div>
         )}
@@ -185,7 +185,7 @@ export function SettingsModal({
               id="model-name"
               value={modelName}
               onChange={(e) => setModelName(e.target.value)}
-              placeholder="e.g. gemini-2.5-flash"
+              placeholder="e.g. openai/gpt-oss-20b"
             />
           </div>
 
@@ -195,7 +195,7 @@ export function SettingsModal({
               id="sum-model"
               value={summarizationModel}
               onChange={(e) => setSummarizationModel(e.target.value)}
-              placeholder="e.g. gemini-2.5-flash"
+              placeholder="e.g. openai/gpt-oss-20b"
             />
           </div>
 
@@ -232,9 +232,9 @@ export function SettingsModal({
         </div>
 
         {showKeysSection && (
-          <div className="space-y-3 rounded-lg border border-border bg-secondary/35 p-4">
-            <div className="flex items-center gap-1.5 text-[13px] font-semibold">
-              <KeyRound className="h-4 w-4 text-muted-foreground" />
+          <div className="space-y-3 rounded-md border border-border-variant bg-surface p-4">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-text">
+              <KeyRound className="h-3.5 w-3.5 text-subtext" />
               API Credentials (optional runtime override)
             </div>
 

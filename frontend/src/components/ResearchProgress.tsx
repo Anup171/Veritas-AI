@@ -6,7 +6,6 @@ import {
   Circle,
   Globe,
   Loader2,
-  Sparkles,
   Square,
 } from "lucide-react";
 import { Badge, Button, Card, cn } from "@/components/ui";
@@ -72,19 +71,19 @@ export function ResearchProgress({
   };
 
   return (
-    <Card className="overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-secondary/35 px-4 py-3.5">
+    <Card className="overflow-hidden border-border">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-variant bg-surface px-4 py-3">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           {isRunning ? (
-            <Loader2 className="h-4.5 w-4.5 shrink-0 animate-spin text-foreground" />
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
           ) : currentStage === "error" ? (
             <Badge variant="danger" className="shrink-0">Failed</Badge>
           ) : (
-            <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-emerald-500" />
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--accent-green)]" />
           )}
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[15px] font-medium">{topic}</p>
-            <p className="truncate text-[13px] text-muted-foreground">
+            <p className="truncate text-sm font-semibold text-text">{topic}</p>
+            <p className="truncate text-xs text-subtext">
               {latestEvent?.message || "Initializing research workflow..."}
             </p>
           </div>
@@ -121,7 +120,7 @@ export function ResearchProgress({
       </div>
 
       {/* Progress Bar */}
-      <div className="h-1 w-full bg-secondary">
+      <div className="h-0.5 w-full bg-border-variant">
         <div
           className="h-full bg-primary transition-all duration-300 ease-out"
           style={{ width: `${pct}%` }}
@@ -129,7 +128,7 @@ export function ResearchProgress({
       </div>
 
       {/* Stage Stepper */}
-      <div className="grid grid-cols-2 gap-2 border-b border-border px-4 py-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2 border-b border-border-variant px-4 py-3 sm:grid-cols-3 lg:grid-cols-6">
         {PIPELINE_STAGES.map((stage, idx) => {
           const isDone =
             currentStage === "complete" ||
@@ -140,12 +139,12 @@ export function ResearchProgress({
             <div
               key={stage.id}
               className={cn(
-                "flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[13px] transition-colors",
+                "flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors",
                 isDone
-                  ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                  ? "border-[color-mix(in_srgb,var(--accent-green)_30%,transparent)] bg-[var(--accent-green-subtle)] text-[var(--accent-green)] font-medium"
                   : isCurrent
-                  ? "border-border bg-secondary font-medium text-foreground"
-                  : "border-transparent bg-secondary/30 text-muted-foreground"
+                  ? "border-text bg-surface font-semibold text-text"
+                  : "border-border-variant bg-background text-subtext"
               )}
             >
               {isDone ? (
@@ -153,7 +152,7 @@ export function ResearchProgress({
               ) : isCurrent ? (
                 <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
               ) : (
-                <Circle className="h-3.5 w-3.5 shrink-0 opacity-50" />
+                <Circle className="h-3.5 w-3.5 shrink-0 opacity-45" />
               )}
               <span className="truncate">{stage.label}</span>
             </div>
@@ -161,17 +160,16 @@ export function ResearchProgress({
         })}
       </div>
 
-      {/* Collapsible Activity Tree */}
+      {/* Collapsible Activity Log */}
       {expanded && (
         <div
           ref={feedRef}
-          className="max-h-64 overflow-y-auto px-4 py-3.5 space-y-2.5 bg-background/40"
+          className="max-h-60 overflow-y-auto px-4 py-3 space-y-2 bg-background"
         >
           {events.length === 0 ? (
-            <div className="flex items-center gap-2 text-[13px] text-muted-foreground py-2">
-              <Sparkles className="h-4 w-4" />
-              <span>Preparing planner and search tools...</span>
-            </div>
+            <p className="py-1.5 text-xs text-subtext">
+              Preparing planner and search tools...
+            </p>
           ) : (
             events.map((ev, index) => {
               const time = (() => {
@@ -189,24 +187,24 @@ export function ResearchProgress({
               return (
                 <div
                   key={`${ev.timestamp}-${index}`}
-                  className="flex items-start gap-3 text-[13px] border-l-2 border-border pl-3 py-0.5"
+                  className="flex items-start gap-3 text-xs border-l border-border-variant pl-3 py-0.5"
                 >
-                  <span className="shrink-0 font-mono text-xs text-muted-foreground pt-0.5">
+                  <span className="shrink-0 font-mono text-[11px] text-subtext pt-0.5 tabular-nums">
                     {time}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="outline" className="uppercase">
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-subtext">
                         {ev.stage}
-                      </Badge>
-                      <span className="font-medium text-foreground">
+                      </span>
+                      <span className="font-medium text-text">
                         {ev.message}
                       </span>
                     </div>
                     {ev.details && (
-                      <p className="mt-1 flex min-w-0 items-start gap-1.5 text-[13px] leading-relaxed text-muted-foreground break-words">
+                      <p className="mt-0.5 flex min-w-0 items-start gap-1.5 text-xs leading-relaxed text-subtext break-words">
                         {ev.stage === "extracting" && (
-                          <Globe className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <Globe className="mt-0.5 h-3 w-3 shrink-0" />
                         )}
                         <span className="min-w-0 break-words">{ev.details}</span>
                       </p>
