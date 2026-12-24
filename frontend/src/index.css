@@ -90,7 +90,7 @@ body {
   background-color: var(--base);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 15px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -116,8 +116,8 @@ body {
 .prose-research {
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 0.96875rem;
-  line-height: 1.72;
+  font-size: 1rem;
+  line-height: 1.75;
   max-width: 72ch;
   overflow-wrap: anywhere;
 }

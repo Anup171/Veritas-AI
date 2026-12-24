@@ -28,10 +28,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     };
 
     const sizes: Record<NonNullable<ButtonProps["size"]>, string> = {
-      default: "h-8 rounded-md px-3.5 text-[13px]",
-      sm: "h-7 rounded-md px-2.5 text-xs",
-      lg: "h-9 rounded-md px-4 text-sm",
-      icon: "h-7 w-7 rounded-md",
+      default: "h-9 rounded-md px-4 text-sm",
+      sm: "h-8 rounded-md px-3 text-[13px]",
+      lg: "h-10 rounded-md px-5 text-[15px]",
+      icon: "h-8 w-8 rounded-md",
     };
 
     return (
@@ -103,7 +103,7 @@ export const Input = React.forwardRef<
   <input
     ref={ref}
     className={cn(
-      "flex h-9 w-full rounded-md border border-border bg-background px-3 py-1.5 text-[13px] text-text transition-colors outline-none placeholder:text-muted focus:border-text disabled:cursor-not-allowed disabled:opacity-50",
+      "flex h-9.5 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-text transition-colors outline-none placeholder:text-muted focus:border-text disabled:cursor-not-allowed disabled:opacity-50",
       className
     )}
     {...props}
@@ -118,7 +118,7 @@ export const Textarea = React.forwardRef<
   <textarea
     ref={ref}
     className={cn(
-      "flex w-full rounded-md border border-border bg-background px-3 py-2 text-[13.5px] leading-relaxed text-text transition-colors outline-none placeholder:text-muted focus:border-text disabled:cursor-not-allowed disabled:opacity-50",
+      "flex w-full rounded-md border border-border bg-background px-3.5 py-2.5 text-[15px] leading-relaxed text-text transition-colors outline-none placeholder:text-muted focus:border-text disabled:cursor-not-allowed disabled:opacity-50",
       className
     )}
     {...props}
@@ -133,7 +133,7 @@ export function Label({
   return (
     <label
       className={cn(
-        "text-xs font-medium leading-none text-text",
+        "text-[13px] font-medium leading-none text-text",
         className
       )}
       {...props}
@@ -148,7 +148,7 @@ export function Select({
   return (
     <select
       className={cn(
-        "flex h-9 w-full rounded-md border border-border bg-background px-3 py-1.5 text-[13px] text-text transition-colors outline-none focus:border-text disabled:cursor-not-allowed disabled:opacity-50",
+        "flex h-9.5 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-text transition-colors outline-none focus:border-text disabled:cursor-not-allowed disabled:opacity-50",
         className
       )}
       {...props}

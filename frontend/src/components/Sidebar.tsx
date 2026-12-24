@@ -3,7 +3,6 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
-  Cpu,
   FileText,
   Search,
   Settings,
@@ -70,10 +69,9 @@ export function Sidebar({
         onClick={onCloseMobile}
       />
 
-      <aside className="fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 flex-col border-r border-border-variant bg-canvas lg:static lg:z-auto">
-        {/* Top Controls Row matching "Chats | [Edit] New Chat | [Filter]" */}
-        <div className="flex items-center justify-between px-3 pt-3 pb-2">
-          <span className="text-xs font-medium text-text">Chats</span>
+      <aside className="fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col border-r border-border-variant bg-canvas lg:static lg:z-auto">
+        <div className="flex items-center justify-between px-3.5 pt-3.5 pb-2.5">
+          <span className="text-[13px] font-semibold text-text">Sessions</span>
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -81,16 +79,16 @@ export function Sidebar({
                 onNewResearch();
                 onCloseMobile();
               }}
-              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-subtext hover:bg-surface hover:text-text transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[13px] font-medium text-subtext hover:bg-surface hover:text-text transition-colors cursor-pointer"
             >
               <SquarePen className="h-3.5 w-3.5" />
-              New Chat
+              New
             </button>
             <button
               type="button"
               onClick={() => setFilterOpen((v) => !v)}
               className={cn(
-                "inline-flex h-6 w-6 items-center justify-center rounded-md text-subtext hover:bg-surface hover:text-text transition-colors cursor-pointer",
+                "inline-flex h-7 w-7 items-center justify-center rounded-md text-subtext hover:bg-surface hover:text-text transition-colors cursor-pointer",
                 filterOpen && "bg-surface text-text"
               )}
               aria-label="Filter sessions"
@@ -102,32 +100,31 @@ export function Sidebar({
               type="button"
               variant="ghost"
               size="icon"
-              className="h-6 w-6 lg:hidden"
+              className="h-7 w-7 lg:hidden"
               onClick={onCloseMobile}
               aria-label="Close sidebar"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </Button>
           </div>
         </div>
 
         {(filterOpen || filter.length > 0) && (
-          <div className="px-2.5 pb-2">
+          <div className="px-3 pb-2.5">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted" />
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted" />
               <input
                 type="text"
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder="Filter sessions..."
-                className="h-7.5 w-full rounded-md border border-border bg-background pl-8 pr-2.5 text-xs text-text outline-none placeholder:text-muted focus:border-text transition-colors"
+                className="h-8.5 w-full rounded-md border border-border bg-background pl-8 pr-3 text-[13px] text-text outline-none placeholder:text-muted focus:border-text transition-colors"
               />
             </div>
           </div>
         )}
 
-        {/* Collapsible Section Header matching "Inbox v" */}
-        <div className="flex items-center justify-between px-3 py-1.5">
+        <div className="flex items-center justify-between px-3.5 py-1.5">
           <button
             type="button"
             onClick={() => setSessionsExpanded((v) => !v)}
@@ -135,29 +132,28 @@ export function Sidebar({
           >
             <span>Recent</span>
             {sessionsExpanded ? (
-              <ChevronDown className="h-3 w-3" />
+              <ChevronDown className="h-3.5 w-3.5" />
             ) : (
-              <ChevronRight className="h-3 w-3" />
+              <ChevronRight className="h-3.5 w-3.5" />
             )}
           </button>
           {history.length > 0 && (
             <button
               type="button"
               onClick={onClearHistory}
-              className="inline-flex items-center gap-1 text-[11px] text-muted hover:text-[var(--accent-red)] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs text-muted hover:text-[var(--accent-red)] transition-colors cursor-pointer"
               title="Clear sessions"
             >
-              <Trash2 className="h-3 w-3" />
+              <Trash2 className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
 
-        {/* Session List */}
-        <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-0.5">
+        <div className="flex-1 overflow-y-auto px-2.5 pb-3 space-y-0.5">
           {sessionsExpanded && (
             <>
               {filtered.length === 0 ? (
-                <div className="px-1.5 py-2 text-xs text-muted">
+                <div className="px-1.5 py-2 text-[13px] text-muted">
                   {history.length === 0 ? "No sessions yet" : "No matching sessions"}
                 </div>
               ) : (
@@ -175,7 +171,7 @@ export function Sidebar({
                         onCloseMobile();
                       }}
                       className={cn(
-                        "w-full rounded-md px-2 py-2 text-left transition-colors cursor-pointer",
+                        "w-full rounded-md px-2.5 py-2 text-left transition-colors cursor-pointer",
                         isActive
                           ? "bg-surface text-text"
                           : "hover:bg-surface/60 text-subtext hover:text-text",
@@ -185,12 +181,12 @@ export function Sidebar({
                       <div className="flex items-start gap-2">
                         <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-70" />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-[12.5px] font-medium leading-snug text-text">
+                          <p className="truncate text-[13.5px] font-medium leading-snug text-text">
                             {item.topic}
                           </p>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted tabular-nums">
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted tabular-nums">
                             <span className="inline-flex items-center gap-1">
-                              <Clock className="h-2.5 w-2.5" />
+                              <Clock className="h-3 w-3" />
                               {formatShortDate(item.timestamp)}
                             </span>
                             {typeof item.metadata?.sources === "number" && (
@@ -212,30 +208,18 @@ export function Sidebar({
           )}
         </div>
 
-        {/* Bottom Footer matching OpenResearch sidebar footer */}
-        <div className="border-t border-border-variant px-2.5 py-2 space-y-1">
-          <div className="flex items-center justify-between rounded-md px-2 py-1.5 text-xs text-subtext">
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-text transition-colors cursor-pointer"
-              title={config ? `${config.model_provider} / ${config.model_name}` : "Model settings"}
-            >
-              <Cpu className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">
-                {config ? `${config.model_provider}` : "Model"}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-subtext hover:bg-surface hover:text-text transition-colors cursor-pointer"
-              aria-label="Open settings"
-              title="Settings"
-            >
-              <Settings className="h-3.5 w-3.5" />
-            </button>
-          </div>
+        {/* Single Settings entry point in sidebar footer */}
+        <div className="border-t border-border-variant p-2.5">
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-[13px] text-subtext hover:bg-surface hover:text-text transition-colors cursor-pointer"
+          >
+            <span className="truncate font-medium">
+              {config ? `${config.model_provider} · Settings` : "Settings"}
+            </span>
+            <Settings className="h-4 w-4 shrink-0" />
+          </button>
         </div>
       </aside>
     </>
