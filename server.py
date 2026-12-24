@@ -105,11 +105,6 @@ def _safe_config_snapshot() -> Dict[str, Any]:
         "min_credibility_score": config.min_credibility_score,
         "max_report_sections": config.max_report_sections,
         "citation_style": config.citation_style,
-        "has_anthropic_api_key": bool(config.anthropic_api_key),
-        "has_google_api_key": bool(config.google_api_key),
-        "has_openai_api_key": bool(config.openai_api_key),
-        "has_groq_api_key": bool(config.groq_api_key),
-        "has_tavily_api_key": bool(config.tavily_api_key),
     }
 
 
@@ -256,9 +251,11 @@ async def stream_research(http_request: Request, request: ResearchRequest) -> St
             applied_override = False
             for name in override_fields:
                 val = getattr(request, name)
-                if val is None:
+                if name in secret_fields:
+                    setattr(config, name, val.strip() if isinstance(val, str) else "")
+                    applied_override = True
                     continue
-                if name in secret_fields and isinstance(val, str) and not val.strip():
+                if val is None:
                     continue
                 setattr(config, name, val.strip() if isinstance(val, str) else val)
                 applied_override = True

@@ -14,11 +14,6 @@ export interface AppConfig {
   min_credibility_score: number;
   max_report_sections: number;
   citation_style: CitationStyle;
-  has_anthropic_api_key: boolean;
-  has_google_api_key: boolean;
-  has_openai_api_key: boolean;
-  has_groq_api_key: boolean;
-  has_tavily_api_key: boolean;
 }
 
 export interface UserSettings {

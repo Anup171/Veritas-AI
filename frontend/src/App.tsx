@@ -79,21 +79,11 @@ function saveHistory(items: HistoryItem[]): HistoryItem[] {
   return items;
 }
 
-function hasKeyForProvider(
-  provider: ModelProvider,
-  userSettings: UserSettings,
-  serverConfig: AppConfig | null
-): boolean {
-  if (provider === "anthropic") {
-    return Boolean(userSettings.anthropic_api_key || serverConfig?.has_anthropic_api_key);
-  }
-  if (provider === "openai") {
-    return Boolean(userSettings.openai_api_key || serverConfig?.has_openai_api_key);
-  }
-  if (provider === "groq") {
-    return Boolean(userSettings.groq_api_key || serverConfig?.has_groq_api_key);
-  }
-  return Boolean(userSettings.google_api_key || serverConfig?.has_google_api_key);
+function hasKeyForProvider(provider: ModelProvider, userSettings: UserSettings): boolean {
+  if (provider === "anthropic") return Boolean(userSettings.anthropic_api_key?.trim());
+  if (provider === "openai") return Boolean(userSettings.openai_api_key?.trim());
+  if (provider === "groq") return Boolean(userSettings.groq_api_key?.trim());
+  return Boolean(userSettings.google_api_key?.trim());
 }
 
 interface StarterCard {
@@ -265,7 +255,7 @@ export default function App() {
   const activeSearchProvider = userSettings.search_provider ?? config?.search_provider ?? "duckduckgo";
   const activeEffort: ReasoningEffort =
     userSettings.reasoning_effort ?? config?.reasoning_effort ?? "low";
-  const activeProviderReady = hasKeyForProvider(activeProvider, userSettings, config);
+  const activeProviderReady = hasKeyForProvider(activeProvider, userSettings);
 
   const handleNewResearch = () => {
     if (isRunning) {
@@ -293,17 +283,12 @@ export default function App() {
 
     if (topicOverride) setTopic(topicOverride);
 
-    if (config && !activeProviderReady) {
+    if (!activeProviderReady) {
       setError(`Add your ${activeProvider.toUpperCase()} API key in Settings to start researching.`);
       setSettingsOpen(true);
       return;
     }
-    if (
-      config &&
-      activeSearchProvider === "tavily" &&
-      !userSettings.tavily_api_key &&
-      !config.has_tavily_api_key
-    ) {
+    if (activeSearchProvider === "tavily" && !userSettings.tavily_api_key?.trim()) {
       setError("Add your TAVILY_API_KEY in Settings (or switch Search Engine to DuckDuckGo).");
       setSettingsOpen(true);
       return;
@@ -571,7 +556,7 @@ export default function App() {
                         onClick={() => setSettingsOpen(true)}
                         className="inline-flex items-center gap-1.5 rounded px-2 py-1 hover:bg-surface hover:text-text transition-colors cursor-pointer"
                         title={
-                          config && !activeProviderReady
+                          !activeProviderReady
                             ? "Add API key in Settings"
                             : "Change model or API keys"
                         }
@@ -580,7 +565,7 @@ export default function App() {
                         <span className="max-w-[220px] truncate text-[13.5px] font-medium">
                           {formatModelLabel(activeModelId)}
                         </span>
-                        {config && !activeProviderReady && (
+                        {!activeProviderReady && (
                           <span
                             className="h-1.5 w-1.5 rounded-full bg-[#e67e22]"
                             aria-label="API key needed"

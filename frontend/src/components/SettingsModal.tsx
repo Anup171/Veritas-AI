@@ -4,7 +4,6 @@ import {
   ChevronDown,
   Eye,
   EyeOff,
-  FileCode2,
   Globe,
   RotateCcw,
 } from "lucide-react";
@@ -98,7 +97,6 @@ interface ProviderMeta {
   keyField: Exclude<CloudKeyField, "tavily_api_key">;
   envVar: string;
   keyPlaceholder: string;
-  hasKeyFlag: keyof AppConfig;
 }
 
 const PROVIDERS: ProviderMeta[] = [
@@ -115,7 +113,6 @@ const PROVIDERS: ProviderMeta[] = [
     keyField: "anthropic_api_key",
     envVar: "ANTHROPIC_API_KEY",
     keyPlaceholder: "sk-ant-...",
-    hasKeyFlag: "has_anthropic_api_key",
   },
   {
     id: "openai",
@@ -130,7 +127,6 @@ const PROVIDERS: ProviderMeta[] = [
     keyField: "openai_api_key",
     envVar: "OPENAI_API_KEY",
     keyPlaceholder: "sk-...",
-    hasKeyFlag: "has_openai_api_key",
   },
   {
     id: "gemini",
@@ -146,7 +142,6 @@ const PROVIDERS: ProviderMeta[] = [
     keyField: "google_api_key",
     envVar: "GEMINI_API_KEY",
     keyPlaceholder: "AIza...",
-    hasKeyFlag: "has_google_api_key",
   },
   {
     id: "groq",
@@ -160,7 +155,6 @@ const PROVIDERS: ProviderMeta[] = [
     keyField: "groq_api_key",
     envVar: "GROQ_API_KEY",
     keyPlaceholder: "gsk_...",
-    hasKeyFlag: "has_groq_api_key",
   },
 ];
 
@@ -197,12 +191,7 @@ function ModelPicker({
   onChange: (next: string) => void;
 }) {
   const [open, setOpen] = React.useState(false);
-  const [customMode, setCustomMode] = React.useState(() => !presets.some((m) => m.id === value));
   const containerRef = React.useRef<HTMLDivElement | null>(null);
-
-  React.useEffect(() => {
-    setCustomMode(!presets.some((m) => m.id === value));
-  }, [presets, value]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -241,7 +230,7 @@ function ModelPicker({
         <span className="flex min-w-0 items-center gap-2">
           {providerIcon}
           <span className="truncate font-medium">
-            {activePreset ? activePreset.label : customMode ? "Custom Model" : formatModelLabel(value)}
+            {activePreset ? activePreset.label : formatModelLabel(value)}
           </span>
         </span>
         <ChevronDown className="h-3.5 w-3.5 shrink-0 text-subtext opacity-70" />
@@ -258,7 +247,7 @@ function ModelPicker({
           </div>
           <div className="space-y-0.5">
             {presets.map((preset) => {
-              const selected = !customMode && preset.id === value;
+              const selected = preset.id === value;
               return (
                 <button
                   key={preset.id}
@@ -266,7 +255,6 @@ function ModelPicker({
                   role="option"
                   aria-selected={selected}
                   onClick={() => {
-                    setCustomMode(false);
                     onChange(preset.id);
                     setOpen(false);
                   }}
@@ -287,33 +275,8 @@ function ModelPicker({
                 </button>
               );
             })}
-            <button
-              type="button"
-              onClick={() => {
-                setCustomMode(true);
-                setOpen(false);
-              }}
-              className={cn(
-                "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[13px] transition-colors cursor-pointer",
-                customMode
-                  ? "bg-surface text-text font-medium"
-                  : "text-subtext hover:bg-surface/70 hover:text-text"
-              )}
-            >
-              <span>Custom model ID...</span>
-              {customMode && <Check className="h-3.5 w-3.5 shrink-0 text-text" />}
-            </button>
           </div>
         </div>
-      )}
-
-      {customMode && (
-        <Input
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="Enter exact API model ID"
-          className="font-mono text-xs"
-        />
       )}
     </div>
   );
@@ -325,7 +288,6 @@ function CredentialRow({
   envVar,
   placeholder,
   value,
-  serverConfigured,
   visible,
   onToggleVisible,
   onChange,
@@ -335,17 +297,11 @@ function CredentialRow({
   envVar: string;
   placeholder: string;
   value: string;
-  serverConfigured: boolean;
   visible: boolean;
   onToggleVisible: () => void;
   onChange: (next: string) => void;
 }) {
-  const statusLabel = value
-    ? "Saved"
-    : serverConfigured
-    ? "Server active"
-    : "Not set";
-  const statusColor = value || serverConfigured ? "#5eb64c" : "#737373";
+  const saved = Boolean(value.trim());
 
   return (
     <div className="rounded-lg border border-border-variant bg-background p-2.5 space-y-2">
@@ -358,9 +314,9 @@ function CredentialRow({
         <span className="inline-flex items-center gap-1.5 rounded-full border border-border-variant bg-panel px-2 py-0.5 text-[12px] font-medium text-subtext">
           <span
             className="h-1.5 w-1.5 rounded-full"
-            style={{ backgroundColor: statusColor }}
+            style={{ backgroundColor: saved ? "#5eb64c" : "#737373" }}
           />
-          {statusLabel}
+          {saved ? "Saved" : "Required"}
         </span>
       </div>
       <div className="relative">
@@ -368,11 +324,7 @@ function CredentialRow({
           type={visible ? "text" : "password"}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder={
-            serverConfigured
-              ? `${placeholder} (optional override)`
-              : `Paste ${envVar} (${placeholder})`
-          }
+          placeholder={`Enter ${envVar} (${placeholder})`}
           className="h-9 border-border-variant bg-panel pr-9 font-mono text-[13px]"
         />
         <button
@@ -410,8 +362,6 @@ export function SettingsModal({
     tavily_api_key: "",
   });
   const [visibleKeys, setVisibleKeys] = React.useState<Record<string, boolean>>({});
-  const [envPasteOpen, setEnvPasteOpen] = React.useState(false);
-  const [envText, setEnvText] = React.useState("");
 
   React.useEffect(() => {
     if (!open) return;
@@ -434,8 +384,6 @@ export function SettingsModal({
       tavily_api_key: userSettings.tavily_api_key ?? "",
     });
     setVisibleKeys({});
-    setEnvPasteOpen(false);
-    setEnvText("");
   }, [open, serverConfig, userSettings]);
 
   const activeProvider = PROVIDERS.find((p) => p.id === modelProvider) ?? PROVIDERS[0];
@@ -447,60 +395,6 @@ export function SettingsModal({
       setModelName(meta.models[0].id);
       setSummarizationModel(meta.defaultFastModel);
     }
-  };
-
-  const applyEnvSnippet = () => {
-    const parsed: Record<string, string> = {};
-    for (const rawLine of envText.split(/\r?\n/)) {
-      const line = rawLine.trim();
-      if (!line || line.startsWith("#")) continue;
-      const eq = line.indexOf("=");
-      if (eq <= 0) continue;
-      const k = line.slice(0, eq).replace(/^export\s+/, "").trim().toUpperCase();
-      let v = line.slice(eq + 1).trim();
-      if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
-        v = v.slice(1, -1);
-      }
-      if (v) parsed[k] = v;
-    }
-
-    if (parsed.MODEL_PROVIDER) {
-      const p = parsed.MODEL_PROVIDER.toLowerCase() as ModelProvider;
-      if (PROVIDERS.some((item) => item.id === p)) setModelProvider(p);
-    }
-    if (parsed.MODEL_NAME) setModelName(parsed.MODEL_NAME);
-    if (parsed.SUMMARIZATION_MODEL) setSummarizationModel(parsed.SUMMARIZATION_MODEL);
-    const effortLower = parsed.REASONING_EFFORT?.toLowerCase();
-    if (
-      effortLower === "low" ||
-      effortLower === "medium" ||
-      effortLower === "high" ||
-      effortLower === "xhigh"
-    ) {
-      setReasoningEffort(effortLower);
-    }
-    if (parsed.SEARCH_PROVIDER === "duckduckgo" || parsed.SEARCH_PROVIDER === "tavily") {
-      setSearchProvider(parsed.SEARCH_PROVIDER);
-    }
-    if (
-      parsed.CITATION_STYLE === "apa" ||
-      parsed.CITATION_STYLE === "mla" ||
-      parsed.CITATION_STYLE === "chicago" ||
-      parsed.CITATION_STYLE === "ieee"
-    ) {
-      setCitationStyle(parsed.CITATION_STYLE);
-    }
-
-    setApiKeys((prev) => ({
-      anthropic_api_key: parsed.ANTHROPIC_API_KEY || prev.anthropic_api_key,
-      openai_api_key: parsed.OPENAI_API_KEY || prev.openai_api_key,
-      google_api_key: parsed.GEMINI_API_KEY || parsed.GOOGLE_API_KEY || prev.google_api_key,
-      groq_api_key: parsed.GROQ_API_KEY || prev.groq_api_key,
-      tavily_api_key: parsed.TAVILY_API_KEY || prev.tavily_api_key,
-    }));
-
-    setEnvPasteOpen(false);
-    setEnvText("");
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -521,16 +415,13 @@ export function SettingsModal({
     onClose();
   };
 
-  const activeServerKeyConfigured = Boolean(serverConfig?.[activeProvider.hasKeyFlag]);
-  const tavilyServerConfigured = Boolean(serverConfig?.has_tavily_api_key);
-
   return (
     <Dialog
       open={open}
       onClose={onClose}
       className="max-w-xl"
       title="Settings"
-      description="Saved in your browser (localStorage) and sent per request."
+      description="API keys and preferences are saved locally in your browser."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Segmented Cloud Provider Bar */}
@@ -539,7 +430,7 @@ export function SettingsModal({
           <div className="grid grid-cols-2 gap-1 rounded-xl border border-border-variant bg-background p-1 sm:grid-cols-4">
             {PROVIDERS.map((prov) => {
               const selected = modelProvider === prov.id;
-              const ready = Boolean(apiKeys[prov.keyField] || serverConfig?.[prov.hasKeyFlag]);
+              const ready = Boolean(apiKeys[prov.keyField].trim());
               return (
                 <button
                   key={prov.id}
@@ -660,40 +551,7 @@ export function SettingsModal({
 
         {/* Credentials */}
         <div className="space-y-2.5 border-t border-border-variant pt-3.5">
-          <div className="flex items-center justify-between">
-            <Label>API Keys (.env)</Label>
-            <button
-              type="button"
-              onClick={() => setEnvPasteOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border-variant bg-background px-2.5 py-1 text-[12.5px] font-medium text-subtext hover:border-border hover:text-text transition-colors cursor-pointer"
-            >
-              <FileCode2 className="h-3.5 w-3.5" />
-              {envPasteOpen ? "Close" : "Paste .env"}
-            </button>
-          </div>
-
-          {envPasteOpen && (
-            <div className="space-y-2 rounded-lg border border-border-variant bg-background p-2.5">
-              <textarea
-                rows={4}
-                value={envText}
-                onChange={(e) => setEnvText(e.target.value)}
-                placeholder={"ANTHROPIC_API_KEY=sk-ant-...\nOPENAI_API_KEY=sk-...\nGEMINI_API_KEY=AIza...\nGROQ_API_KEY=gsk_...\nTAVILY_API_KEY=tvly-..."}
-                className="w-full rounded-md border border-border bg-panel p-2.5 font-mono text-xs text-text outline-none placeholder:text-muted focus:border-text"
-              />
-              <div className="flex justify-end">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  disabled={!envText.trim()}
-                  onClick={applyEnvSnippet}
-                >
-                  Apply .env
-                </Button>
-              </div>
-            </div>
-          )}
+          <Label>API Keys</Label>
 
           <div className="space-y-2">
             <CredentialRow
@@ -702,7 +560,6 @@ export function SettingsModal({
               envVar={activeProvider.envVar}
               placeholder={activeProvider.keyPlaceholder}
               value={apiKeys[activeProvider.keyField]}
-              serverConfigured={activeServerKeyConfigured}
               visible={Boolean(visibleKeys[activeProvider.keyField])}
               onToggleVisible={() =>
                 setVisibleKeys((prev) => ({
@@ -725,7 +582,6 @@ export function SettingsModal({
                 envVar="TAVILY_API_KEY"
                 placeholder="tvly-..."
                 value={apiKeys.tavily_api_key}
-                serverConfigured={tavilyServerConfigured}
                 visible={Boolean(visibleKeys.tavily_api_key)}
                 onToggleVisible={() =>
                   setVisibleKeys((prev) => ({
