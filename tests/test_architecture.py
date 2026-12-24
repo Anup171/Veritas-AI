@@ -254,22 +254,55 @@ class ParsingAndUtilsTests(unittest.TestCase):
 
     def test_duckduckgo_uses_safesearch_and_filters_nsfw(self) -> None:
         captured_kwargs = {}
+        seen_queries = []
 
         class FakeDDGS:
+            def __init__(self, **kwargs):
+                captured_kwargs["init"] = kwargs
+
             def text(self, query, **kwargs):
+                seen_queries.append(query)
                 captured_kwargs.update(kwargs)
                 return [
+                    {"title": "Relative Redirect", "href": "/go/v1/opaque", "body": "Ignored"},
                     {"title": "Adult Site", "href": "https://www.xnxx.com/", "body": "Free Porn"},
                     {"title": "Stanford NLP", "href": "https://nlp.stanford.edu/", "body": "Research paper"},
                 ]
 
-        with patch("backend.src.utils.web_utils.DDGS", return_value=FakeDDGS()):
+        with patch("backend.src.utils.web_utils.DDGS", FakeDDGS):
             provider = DuckDuckGoProvider(max_results=2)
             results = provider._sync_search("nlp research", max_results=2)
 
         self.assertEqual(captured_kwargs.get("safesearch"), "on")
+        self.assertNotIn("mojeek", captured_kwargs.get("backend", ""))
+        self.assertNotIn("brave", captured_kwargs.get("backend", ""))
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0].url, "https://nlp.stanford.edu/")
+
+        # Complex quoted OR queries simplify cleanly and retry automatically if first call returns empty
+        async def run_simplify_test():
+            calls = []
+
+            class FallbackDDGS:
+                def __init__(self, **kwargs):
+                    pass
+
+                def text(self, query, **kwargs):
+                    calls.append(query)
+                    if len(calls) == 1:
+                        return []
+                    return [{"title": "FlashAttention", "href": "https://arxiv.org/abs/2205.14135", "body": "Paper"}]
+
+            with patch("backend.src.utils.web_utils.DDGS", FallbackDDGS):
+                provider = DuckDuckGoProvider(max_results=2)
+                provider.min_delay = 0.0
+                return await provider.search(
+                    'transformer architecture design patterns "multi-head attention" "Pre-LN" OR "RMSNorm" OR "FlashAttention" OR "GQA"'
+                ), calls
+
+        res, calls = asyncio.run(run_simplify_test())
+        self.assertEqual(res[0].url, "https://arxiv.org/abs/2205.14135")
+        self.assertFalse(any("OR" in c or '"' in c for c in calls))
 
 
 class FailingSearchProvider(DuckDuckGoProvider):

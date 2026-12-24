@@ -24,11 +24,12 @@ Create objectives that are:
 - **Problem/solution queries**: "[topic] challenges" / "[topic] limitations"
 
 **Query Quality Guidelines**:
+- Write concise 3-7 word natural-language search queries
+- Do NOT use Boolean operators (OR/AND), parentheses, or nested quotation marks
 - Use specific technical terms when appropriate
-- Include year markers for time-sensitive topics (e.g., "2024", "latest")
-- Add domain qualifiers for targeted results (e.g., "academic", "enterprise", "tutorial")
+- Include year markers for time-sensitive topics (e.g., "2025", "latest")
+- Add domain qualifiers for targeted results (e.g., "academic", "documentation", "architecture")
 - Avoid overly broad single-word queries
-- Consider alternative phrasings and synonyms
 
 ### 3. Structure the Report Outline (up to {max_sections} sections)
 

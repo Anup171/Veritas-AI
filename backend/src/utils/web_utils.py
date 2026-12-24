@@ -128,6 +128,8 @@ class SearchProvider(ABC):
 class DuckDuckGoProvider(SearchProvider):
     """DuckDuckGo search provider with pacing and circuit breaker."""
 
+    RELIABLE_BACKENDS = "yahoo,google,bing,duckduckgo,wikipedia"
+
     def __init__(self, max_results: int = 5):
         self.max_results = max_results
         self.last_search_time = 0.0
@@ -138,6 +140,15 @@ class DuckDuckGoProvider(SearchProvider):
     @property
     def name(self) -> str:
         return "duckduckgo"
+
+    @staticmethod
+    def _simplify_query(query: str, max_terms: Optional[int] = None) -> str:
+        """Strip Boolean operators/quotes so DDGS backends avoid timeouts and empty results."""
+        cleaned = re.sub(r'["\'()]|\b(?:OR|AND|NOT)\b', " ", query)
+        terms = [term for term in cleaned.split() if term]
+        if max_terms is not None:
+            terms = terms[:max_terms]
+        return " ".join(terms) or query.strip()
 
     async def search(self, query: str, max_results: Optional[int] = None) -> List[SearchResult]:
         if not self.circuit_breaker.can_execute():
@@ -162,27 +173,57 @@ class DuckDuckGoProvider(SearchProvider):
             raise SearchError(f"DuckDuckGo search failed for '{query}'", details=str(exc)) from exc
 
     async def _execute_search(self, query: str, max_results: int) -> List[SearchResult]:
-        for attempt in range(3):
+        candidates: List[str] = []
+        for q in (
+            self._simplify_query(query),
+            self._simplify_query(query, max_terms=6),
+            self._simplify_query(query, max_terms=4),
+        ):
+            if q and q not in candidates:
+                candidates.append(q)
+
+        last_exc: Optional[Exception] = None
+        for attempt, active_query in enumerate(candidates):
             try:
-                return await asyncio.wait_for(
-                    asyncio.to_thread(self._sync_search, query, max_results),
+                results = await asyncio.wait_for(
+                    asyncio.to_thread(self._sync_search, active_query, max_results, self.RELIABLE_BACKENDS),
                     timeout=25.0,
                 )
+                if results:
+                    return results
+                last_exc = SearchError(f"No valid web search results returned for '{active_query}'.")
             except Exception as exc:
+                last_exc = exc
                 err = str(exc).lower()
-                if ("ratelimit" in err or "202" in err) and attempt < 2:
-                    await asyncio.sleep((attempt + 1) * 4)
-                else:
+                if ("ratelimit" in err or "202" in err) and attempt < len(candidates) - 1:
+                    await asyncio.sleep((attempt + 1) * 3)
+                elif attempt == len(candidates) - 1:
                     raise
+                logger.warning("DDGS attempt %d failed for %r (%s); retrying simplified query.", attempt + 1, active_query, exc)
+        if last_exc:
+            raise last_exc
         return []
 
-    def _sync_search(self, query: str, max_results: int) -> List[SearchResult]:
+    def _sync_search(
+        self,
+        query: str,
+        max_results: int,
+        backend: str = RELIABLE_BACKENDS,
+    ) -> List[SearchResult]:
         fetch_count = min(max(max_results * 2, max_results), 20)
         cleaned: List[SearchResult] = []
-        for item in DDGS().text(query, max_results=fetch_count, safesearch="on"):
+        for item in DDGS(timeout=15).text(
+            query,
+            max_results=fetch_count,
+            safesearch="on",
+            backend=backend,
+        ):
             url = item.get("href", "")
             title = item.get("title", "")
             snippet = item.get("body", "")
+            if not is_valid_url(url):
+                logger.debug("Skipped non-HTTP/relative search result: %s", url)
+                continue
             if is_blocked_nsfw(url, title, snippet):
                 logger.warning("Excluded unsafe/NSFW search result from DuckDuckGo: %s", url)
                 continue
