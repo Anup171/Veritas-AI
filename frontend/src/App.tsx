@@ -576,15 +576,15 @@ export default function App() {
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-between px-3 py-1.5 text-xs text-subtext">
+                  <div className="flex items-center justify-between px-3.5 py-2 text-[13.5px] text-subtext">
                     <button
                       type="button"
                       onClick={cycleCitationStyle}
-                      className="inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 hover:bg-surface hover:text-text transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded px-2 py-0.5 hover:bg-surface hover:text-text transition-colors cursor-pointer"
                       title="Cycle citation format"
                     >
-                      <BookOpen className="h-3.5 w-3.5" />
-                      <span className="uppercase">{citationStyle}</span>
+                      <BookOpen className="h-4 w-4" />
+                      <span className="font-medium uppercase">{citationStyle}</span>
                     </button>
 
                     <div className="flex items-center gap-3">
@@ -592,25 +592,25 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setSettingsOpen(true)}
-                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-surface hover:text-text transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded px-2 py-0.5 hover:bg-surface hover:text-text transition-colors cursor-pointer"
                         >
-                          <Cpu className="h-3.5 w-3.5" />
-                          <span className="max-w-[200px] truncate font-mono text-[11.5px]">
+                          <Cpu className="h-4 w-4" />
+                          <span className="max-w-[220px] truncate font-mono text-[13px]">
                             {config.model_name}
                           </span>
-                          <ChevronDown className="h-3 w-3 opacity-70" />
+                          <ChevronDown className="h-3.5 w-3.5 opacity-70" />
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={() => setParamsOpen((v) => !v)}
-                        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-surface hover:text-text transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded px-2 py-0.5 hover:bg-surface hover:text-text transition-colors cursor-pointer"
                       >
-                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                        <SlidersHorizontal className="h-4 w-4" />
                         <span className="tabular-nums">
                           {maxQueries}q · {maxSections}s
                         </span>
-                        <ChevronDown className="h-3 w-3 opacity-70" />
+                        <ChevronDown className="h-3.5 w-3.5 opacity-70" />
                       </button>
                     </div>
                   </div>
