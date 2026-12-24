@@ -20,7 +20,7 @@ class ResearchConfig(BaseModel):
         default=os.getenv("OPENAI_BASE_URL", "https://api.openai.com")
     )
 
-    model_name: str = Field(default=os.getenv("MODEL_NAME", "gemini-3.5-flash"))
+    model_name: str = Field(default=os.getenv("MODEL_NAME", "gemini-3.6-flash"))
     summarization_model: str = Field(
         default=os.getenv("SUMMARIZATION_MODEL", "gemini-3.5-flash-lite")
     )

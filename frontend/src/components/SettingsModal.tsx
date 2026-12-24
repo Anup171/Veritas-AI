@@ -96,7 +96,6 @@ interface ProviderMeta {
   defaultFastModel: string;
   keyField: Exclude<CloudKeyField, "tavily_api_key">;
   envVar: string;
-  keyPlaceholder: string;
 }
 
 const PROVIDERS: ProviderMeta[] = [
@@ -108,11 +107,11 @@ const PROVIDERS: ProviderMeta[] = [
       { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", tag: "Balanced" },
       { id: "claude-opus-5-6", label: "Claude Opus 5.6", tag: "Flagship" },
       { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", tag: "Fast" },
+      { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", tag: "Stable" },
     ],
     defaultFastModel: "claude-haiku-5-5",
     keyField: "anthropic_api_key",
     envVar: "ANTHROPIC_API_KEY",
-    keyPlaceholder: "sk-ant-...",
   },
   {
     id: "openai",
@@ -122,26 +121,26 @@ const PROVIDERS: ProviderMeta[] = [
       { id: "gpt-6.2-sol", label: "GPT-6.2 Sol", tag: "Balanced" },
       { id: "gpt-6.3-astra", label: "GPT-6.3 Astra", tag: "Flagship" },
       { id: "gpt-6-luna", label: "GPT-6 Luna", tag: "Fast" },
+      { id: "gpt-5.4", label: "GPT-5.4", tag: "Stable" },
+      { id: "gpt-5.4-mini", label: "GPT-5.4 Mini", tag: "Mini" },
     ],
     defaultFastModel: "gpt-6-luna",
     keyField: "openai_api_key",
     envVar: "OPENAI_API_KEY",
-    keyPlaceholder: "sk-...",
   },
   {
     id: "gemini",
     label: "Gemini",
     icon: <GeminiIcon className="h-4 w-4 shrink-0" />,
     models: [
-      { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash", tag: "Balanced" },
-      { id: "gemini-3.6-flash", label: "Gemini 3.6 Flash", tag: "Next" },
+      { id: "gemini-3.6-flash", label: "Gemini 3.6 Flash", tag: "Balanced" },
+      { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", tag: "Latest" },
       { id: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro", tag: "Reasoning" },
       { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite", tag: "Lite" },
     ],
     defaultFastModel: "gemini-3.5-flash-lite",
     keyField: "google_api_key",
     envVar: "GEMINI_API_KEY",
-    keyPlaceholder: "AIza...",
   },
   {
     id: "groq",
@@ -150,11 +149,11 @@ const PROVIDERS: ProviderMeta[] = [
     models: [
       { id: "openai/gpt-oss-20b", label: "GPT-OSS 20B", tag: "Fast" },
       { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B", tag: "Large" },
+      { id: "llama-3.3-70b-versatile", label: "Llama 3.3 70B", tag: "Reliable" },
     ],
     defaultFastModel: "openai/gpt-oss-20b",
     keyField: "groq_api_key",
     envVar: "GROQ_API_KEY",
-    keyPlaceholder: "gsk_...",
   },
 ];
 
@@ -286,7 +285,6 @@ function CredentialRow({
   icon,
   name,
   envVar,
-  placeholder,
   value,
   visible,
   onToggleVisible,
@@ -295,7 +293,6 @@ function CredentialRow({
   icon: React.ReactNode;
   name: string;
   envVar: string;
-  placeholder: string;
   value: string;
   visible: boolean;
   onToggleVisible: () => void;
@@ -324,7 +321,7 @@ function CredentialRow({
           type={visible ? "text" : "password"}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder={`Enter ${envVar} (${placeholder})`}
+          placeholder={`Enter ${envVar}`}
           className="h-9 border-border-variant bg-panel pr-9 font-mono text-[13px]"
         />
         <button
@@ -349,7 +346,7 @@ export function SettingsModal({
   onReset,
 }: SettingsModalProps) {
   const [modelProvider, setModelProvider] = React.useState<ModelProvider>("gemini");
-  const [modelName, setModelName] = React.useState("gemini-3.5-flash");
+  const [modelName, setModelName] = React.useState("gemini-3.6-flash");
   const [summarizationModel, setSummarizationModel] = React.useState("gemini-3.5-flash-lite");
   const [reasoningEffort, setReasoningEffort] = React.useState<ReasoningEffort>("low");
   const [searchProvider, setSearchProvider] = React.useState<SearchProvider>("duckduckgo");
@@ -369,10 +366,12 @@ export function SettingsModal({
     const prov = PROVIDERS.some((p) => p.id === rawProv) ? rawProv : "gemini";
     const meta = PROVIDERS.find((p) => p.id === prov) ?? PROVIDERS[0];
     setModelProvider(prov);
-    setModelName(userSettings.model_name ?? serverConfig?.model_name ?? meta.models[0].id);
-    setSummarizationModel(
-      userSettings.summarization_model ?? serverConfig?.summarization_model ?? meta.defaultFastModel
-    );
+    const savedPrimary = userSettings.model_name ?? serverConfig?.model_name ?? meta.models[0].id;
+    const savedSum = userSettings.summarization_model ?? serverConfig?.summarization_model ?? meta.defaultFastModel;
+    const validPrimary = meta.models.some((m) => m.id === savedPrimary) ? savedPrimary : meta.models[0].id;
+    const validSum = meta.models.some((m) => m.id === savedSum) ? savedSum : meta.defaultFastModel;
+    setModelName(validPrimary);
+    setSummarizationModel(validSum);
     setReasoningEffort(userSettings.reasoning_effort ?? serverConfig?.reasoning_effort ?? "low");
     setSearchProvider(userSettings.search_provider ?? serverConfig?.search_provider ?? "duckduckgo");
     setCitationStyle(userSettings.citation_style ?? serverConfig?.citation_style ?? "apa");
@@ -558,7 +557,6 @@ export function SettingsModal({
               icon={activeProvider.icon}
               name={activeProvider.label}
               envVar={activeProvider.envVar}
-              placeholder={activeProvider.keyPlaceholder}
               value={apiKeys[activeProvider.keyField]}
               visible={Boolean(visibleKeys[activeProvider.keyField])}
               onToggleVisible={() =>
@@ -580,7 +578,6 @@ export function SettingsModal({
                 icon={<TavilyIcon className="h-4 w-4 shrink-0" />}
                 name="Tavily"
                 envVar="TAVILY_API_KEY"
-                placeholder="tvly-..."
                 value={apiKeys.tavily_api_key}
                 visible={Boolean(visibleKeys.tavily_api_key)}
                 onToggleVisible={() =>

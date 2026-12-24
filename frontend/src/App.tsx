@@ -251,7 +251,8 @@ export default function App() {
 
   const activeProvider: ModelProvider =
     userSettings.model_provider ?? config?.model_provider ?? "gemini";
-  const activeModelId = userSettings.model_name ?? config?.model_name ?? "gemini-3.5-flash";
+  const rawModelId = userSettings.model_name ?? config?.model_name ?? "gemini-3.6-flash";
+  const activeModelId = rawModelId === "gemini-3.5-flash" ? "gemini-3.6-flash" : rawModelId;
   const activeSearchProvider = userSettings.search_provider ?? config?.search_provider ?? "duckduckgo";
   const activeEffort: ReasoningEffort =
     userSettings.reasoning_effort ?? config?.reasoning_effort ?? "low";
@@ -309,6 +310,8 @@ export default function App() {
       await startResearchStream(
         {
           ...userSettings,
+          model_provider: activeProvider,
+          model_name: activeModelId,
           topic: targetTopic,
           max_search_queries: maxQueries,
           max_search_results_per_query: resultsPerQuery,

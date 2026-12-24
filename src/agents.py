@@ -8,7 +8,6 @@ import time
 from typing import Any, Dict, List, Optional
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.output_parsers import JsonOutputParser, StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_groq import ChatGroq
@@ -56,7 +55,7 @@ def _get_llm_call_timeout(provider: Optional[str] = None) -> float:
 
 
 def _is_fatal_llm_error(exc: Exception) -> bool:
-    if getattr(exc, "status_code", None) in (401, 403, 404):
+    if getattr(exc, "status_code", None) in (400, 401, 402, 403, 404):
         return True
     msg = str(exc).lower()
     return any(
@@ -65,14 +64,85 @@ def _is_fatal_llm_error(exc: Exception) -> bool:
             "invalid api key",
             "invalid_api_key",
             "incorrect api key",
+            "api key not valid",
+            "api_key_invalid",
+            "invalid x-api-key",
             "authentication",
             "unauthorized",
             "permission denied",
+            "insufficient_quota",
+            "billing",
             "model_not_found",
             "does not exist",
             "not found for api version",
+            "unsupported parameter",
+            "unsupported value",
         )
     )
+
+
+def _extract_message_text(raw: Any) -> str:
+    """Extract clean assistant text from LangChain AIMessage/str and strip <think> tags."""
+    if raw is None:
+        return ""
+    if isinstance(raw, str):
+        text = raw
+    elif hasattr(raw, "content"):
+        content = getattr(raw, "content")
+        if isinstance(content, str):
+            text = content
+        elif isinstance(content, list):
+            chunks: List[str] = []
+            for part in content:
+                if isinstance(part, str):
+                    chunks.append(part)
+                elif isinstance(part, dict):
+                    part_type = str(part.get("type", "")).lower()
+                    if part_type in ("thinking", "reasoning", "reasoning_content"):
+                        continue
+                    if isinstance(part.get("text"), str):
+                        chunks.append(part["text"])
+            text = "\n".join(chunks)
+        else:
+            text = getattr(raw, "text", None) or str(content or "")
+    else:
+        text = str(raw)
+
+    return re.sub(r"<think>[\s\S]*?</think>", "", text, flags=re.IGNORECASE).strip()
+
+
+def _parse_json_object(raw: Any) -> Dict[str, Any]:
+    """Resiliently parse a JSON object from an LLM response."""
+    text = _extract_message_text(raw)
+    if not text:
+        extra = getattr(raw, "additional_kwargs", {}) if raw is not None else {}
+        if isinstance(extra, dict) and (extra.get("reasoning_content") or extra.get("reasoning")):
+            raise PlanningError(
+                "Model used its token budget on reasoning and returned no JSON. Try Low effort or another model."
+            )
+        raise PlanningError("Model returned an empty response instead of a JSON plan.")
+
+    candidates: List[str] = [text]
+    fenced = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", text, re.IGNORECASE)
+    if fenced:
+        candidates.append(fenced.group(1).strip())
+
+    first = text.find("{")
+    last = text.rfind("}")
+    if first != -1 and last > first:
+        candidates.append(text[first : last + 1].strip())
+
+    for cand in candidates:
+        for attempt_text in (cand, re.sub(r",\s*([}\]])", r"\1", cand)):
+            try:
+                parsed = json.loads(attempt_text)
+                if isinstance(parsed, dict):
+                    return parsed
+            except json.JSONDecodeError:
+                continue
+
+    preview = text[:180].replace("\n", " ")
+    raise PlanningError(f"Model returned invalid JSON for plan: {preview}")
 
 
 def _is_rate_limit_error(exc: Exception) -> bool:
@@ -100,49 +170,64 @@ def get_llm(
     model_override: Optional[str] = None,
     provider_override: Optional[str] = None,
 ) -> BaseChatModel:
-    """Create a chat model instance with explicit timeouts and retry bounds."""
+    """Create a chat model instance with explicit timeouts, token budgets, and retry bounds."""
     model_name = model_override or config.model_name
     provider = provider_override or config.model_provider
     request_timeout = max(float(config.llm_request_timeout), 10.0)
     max_retries = max(int(config.llm_max_retries), 0)
+    effort = config.reasoning_effort if config.reasoning_effort in ("low", "medium", "high", "xhigh") else "low"
 
     if provider == "anthropic":
         return ChatOpenAI(
             model=model_name,
-            base_url="https://api.anthropic.com/v1",
+            base_url="https://api.anthropic.com/v1/",
             api_key=config.anthropic_api_key,
             temperature=temperature,
+            max_tokens=8192,
             timeout=request_timeout,
             max_retries=max_retries,
         )
     if provider == "openai":
-        return ChatOpenAI(
-            model=model_name,
-            base_url=f"{config.openai_base_url.rstrip('/')}/v1",
-            api_key=config.openai_api_key,
-            temperature=temperature,
-            timeout=request_timeout,
-            max_retries=max_retries,
-        )
+        is_reasoning = model_name.lower().startswith(("gpt-5", "gpt-6", "o1", "o3", "o4"))
+        openai_kwargs: Dict[str, Any] = {
+            "model": model_name,
+            "base_url": f"{config.openai_base_url.rstrip('/')}/v1",
+            "api_key": config.openai_api_key,
+            "max_tokens": 8192,
+            "timeout": request_timeout,
+            "max_retries": max_retries,
+        }
+        if is_reasoning:
+            openai_kwargs["reasoning_effort"] = effort
+        else:
+            openai_kwargs["temperature"] = temperature
+        return ChatOpenAI(**openai_kwargs)
     if provider == "groq":
         groq_kwargs: Dict[str, Any] = {
             "model": model_name,
             "groq_api_key": config.groq_api_key,
             "temperature": temperature,
+            "max_tokens": 8192,
             "timeout": request_timeout,
             "max_retries": max_retries,
         }
-        if "gpt-oss" in model_name.lower() and config.reasoning_effort in ("low", "medium", "high", "xhigh"):
-            groq_kwargs["reasoning_effort"] = "high" if config.reasoning_effort == "xhigh" else config.reasoning_effort
+        lower_model = model_name.lower()
+        if "gpt-oss" in lower_model or "qwen" in lower_model:
+            groq_kwargs["reasoning_effort"] = "high" if effort == "xhigh" else effort
         return ChatGroq(**groq_kwargs)
 
-    return ChatGoogleGenerativeAI(
-        model=model_name,
-        google_api_key=config.google_api_key,
-        temperature=temperature,
-        timeout=request_timeout,
-        max_retries=max_retries,
-    )
+    gemini_kwargs: Dict[str, Any] = {
+        "model": model_name,
+        "google_api_key": config.google_api_key,
+        "max_output_tokens": 8192,
+        "timeout": request_timeout,
+        "max_retries": max_retries,
+    }
+    if "gemini-3" in model_name.lower():
+        gemini_kwargs["reasoning_effort"] = effort
+    else:
+        gemini_kwargs["temperature"] = temperature
+    return ChatGoogleGenerativeAI(**gemini_kwargs)
 
 
 class ResearchPlanner:
@@ -168,11 +253,11 @@ class ResearchPlanner:
         for attempt in range(self.max_retries):
             try:
                 start_time = time.time()
-                chain = prompt | self.llm | JsonOutputParser()
+                chain = prompt | self.llm
                 input_tokens = estimate_tokens(
                     f"{state.research_topic} {config.max_search_queries} {config.max_report_sections}"
                 )
-                result = await _invoke_chain_with_timeout(
+                raw_msg = await _invoke_chain_with_timeout(
                     chain,
                     {
                         "topic": state.research_topic,
@@ -181,22 +266,38 @@ class ResearchPlanner:
                     },
                     operation="Research planning",
                 )
+                result = _parse_json_object(raw_msg)
                 duration = time.time() - start_time
                 output_tokens = estimate_tokens(str(result))
 
-                if not all(k in result for k in ("topic", "objectives", "search_queries", "report_outline")):
-                    raise PlanningError("Invalid plan structure returned")
-                if not result["search_queries"]:
+                raw_queries = result.get("search_queries") or []
+                normalized_queries: List[SearchQuery] = []
+                for sq in raw_queries[: config.max_search_queries]:
+                    if isinstance(sq, dict) and sq.get("query"):
+                        normalized_queries.append(
+                            SearchQuery(
+                                query=str(sq["query"]).strip(),
+                                purpose=str(sq.get("purpose") or "Targeted web search").strip(),
+                            )
+                        )
+                    elif isinstance(sq, str) and sq.strip():
+                        normalized_queries.append(
+                            SearchQuery(query=sq.strip(), purpose="Targeted web search")
+                        )
+
+                if not normalized_queries:
                     raise PlanningError("No search queries generated")
 
+                raw_objectives = [str(o).strip() for o in (result.get("objectives") or []) if str(o).strip()]
+                raw_outline = [str(s).strip() for s in (result.get("report_outline") or []) if str(s).strip()]
+                if not raw_outline:
+                    raise PlanningError("Invalid plan structure returned: missing report_outline")
+
                 plan = ResearchPlan(
-                    topic=result["topic"],
-                    objectives=result["objectives"][:5],
-                    search_queries=[
-                        SearchQuery(query=sq["query"], purpose=sq["purpose"])
-                        for sq in result["search_queries"][: config.max_search_queries]
-                    ],
-                    report_outline=result["report_outline"][: config.max_report_sections],
+                    topic=str(result.get("topic") or state.research_topic).strip(),
+                    objectives=(raw_objectives or [f"Analyze {state.research_topic}"])[:5],
+                    search_queries=normalized_queries,
+                    report_outline=raw_outline[: config.max_report_sections],
                 )
                 await emit_planning_complete(len(plan.search_queries), len(plan.report_outline))
 
@@ -351,12 +452,11 @@ class ResearchSynthesizer:
                     ("system", SYNTHESIZER_SYSTEM_PROMPT),
                     ("human", "{input}"),
                 ])
-                chain = prompt | self.llm | StrOutputParser()
-                output_text = await _invoke_chain_with_timeout(
+                chain = prompt | self.llm
+                raw_msg = await _invoke_chain_with_timeout(
                     chain, {"input": input_message}, operation="Research synthesis"
                 )
-                if not isinstance(output_text, str):
-                    output_text = str(output_text)
+                output_text = _extract_message_text(raw_msg)
 
                 duration = time.time() - start_time
                 output_tokens = estimate_tokens(output_text)
@@ -593,7 +693,7 @@ class ReportWriter:
             sections_list="\n".join(f"- {t}" for t in section_titles),
         )
         input_tokens = estimate_tokens(input_message)
-        chain = prompt | self.llm | StrOutputParser()
+        chain = prompt | self.llm
 
         for attempt in range(2):
             try:
@@ -603,7 +703,7 @@ class ReportWriter:
                     {"input": input_message},
                     operation=f"Writing sections {start_idx}-{start_idx + len(section_titles) - 1}",
                 )
-                raw_text = raw if isinstance(raw, str) else str(raw)
+                raw_text = _extract_message_text(raw)
                 detail = {
                     "agent": "ReportWriter",
                     "operation": f"write_batch_{start_idx}_{start_idx + len(section_titles) - 1}",
@@ -674,7 +774,7 @@ class ReportWriter:
             sources_context=self._sources_context(search_results),
         )
         input_tokens = estimate_tokens(input_message)
-        chain = prompt | self.llm | StrOutputParser()
+        chain = prompt | self.llm
 
         for attempt in range(2):
             try:
@@ -682,7 +782,7 @@ class ReportWriter:
                 raw = await _invoke_chain_with_timeout(
                     chain, {"input": input_message}, operation=f"Writing section '{section_title}'"
                 )
-                content = raw if isinstance(raw, str) else str(raw)
+                content = _extract_message_text(raw)
                 detail = {
                     "agent": "ReportWriter",
                     "operation": f"write_section_{section_title[:30]}",
