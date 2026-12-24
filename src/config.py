@@ -9,14 +9,15 @@ class ResearchConfig(BaseModel):
 
     model_provider: str = Field(
         default=os.getenv("MODEL_PROVIDER", "gemini"),
-        description="Model provider: 'gemini', 'ollama', 'openai', 'llamacpp', or 'groq'",
+        description="Model provider: 'anthropic', 'openai', 'gemini', 'groq', 'ollama', or 'llamacpp'",
     )
+    anthropic_api_key: str = Field(default_factory=lambda: os.getenv("ANTHROPIC_API_KEY", ""))
     google_api_key: str = Field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
     openai_api_key: str = Field(default_factory=lambda: os.getenv("OPENAI_API_KEY", ""))
     groq_api_key: str = Field(default_factory=lambda: os.getenv("GROQ_API_KEY", ""))
 
     openai_base_url: str = Field(
-        default_factory=lambda: os.getenv("OPENAI_BASE_URL", "https://api.openai.com")
+        default=os.getenv("OPENAI_BASE_URL", "https://api.openai.com")
     )
     ollama_base_url: str = Field(
         default=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
@@ -25,10 +26,11 @@ class ResearchConfig(BaseModel):
         default=os.getenv("LLAMACPP_BASE_URL", "http://localhost:8080")
     )
 
-    model_name: str = Field(default=os.getenv("MODEL_NAME", "gemini-2.5-flash"))
+    model_name: str = Field(default=os.getenv("MODEL_NAME", "gemini-3.5-flash"))
     summarization_model: str = Field(
-        default=os.getenv("SUMMARIZATION_MODEL", "gemini-2.5-flash")
+        default=os.getenv("SUMMARIZATION_MODEL", "gemini-3.5-flash-lite")
     )
+    reasoning_effort: str = Field(default=os.getenv("REASONING_EFFORT", "low"))
 
     search_provider: str = Field(default=os.getenv("SEARCH_PROVIDER", "duckduckgo"))
     tavily_api_key: str = Field(default_factory=lambda: os.getenv("TAVILY_API_KEY", ""))
@@ -54,7 +56,10 @@ class ResearchConfig(BaseModel):
 
     def validate_config(self) -> bool:
         """Validate that required provider credentials or local endpoints are available."""
-        if self.model_provider == "gemini":
+        if self.model_provider == "anthropic":
+            if not self.anthropic_api_key:
+                raise ValueError("ANTHROPIC_API_KEY is required when using Anthropic.")
+        elif self.model_provider == "gemini":
             if not self.google_api_key:
                 raise ValueError("GEMINI_API_KEY is required when using Gemini.")
         elif self.model_provider == "openai":

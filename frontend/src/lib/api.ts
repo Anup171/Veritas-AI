@@ -1,6 +1,5 @@
 import type {
   AppConfig,
-  ConfigUpdatePayload,
   HistoryItem,
   ProgressEvent,
   ResearchResult,
@@ -26,16 +25,6 @@ async function parseErrorMessage(response: Response): Promise<string> {
 
 export async function fetchConfig(): Promise<AppConfig> {
   const res = await fetch(apiUrl("/api/config"));
-  if (!res.ok) throw new Error(await parseErrorMessage(res));
-  return res.json();
-}
-
-export async function updateConfig(payload: ConfigUpdatePayload): Promise<AppConfig> {
-  const res = await fetch(apiUrl("/api/config"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
   if (!res.ok) throw new Error(await parseErrorMessage(res));
   return res.json();
 }

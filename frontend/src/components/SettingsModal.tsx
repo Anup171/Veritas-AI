@@ -1,26 +1,38 @@
 import * as React from "react";
-import { Eye, EyeOff, FileCode2, Loader2 } from "lucide-react";
-import {
-  Button,
-  Dialog,
-  Input,
-  Label,
-  Select,
-  cn,
-} from "@/components/ui";
+import { Eye, EyeOff, FileCode2, RotateCcw } from "lucide-react";
+import { Button, Dialog, Input, Label, Select, cn } from "@/components/ui";
 import type {
   AppConfig,
   CitationStyle,
-  ConfigUpdatePayload,
   ModelProvider,
+  ReasoningEffort,
   SearchProvider,
+  UserSettings,
 } from "@/types/research";
 
 interface SettingsModalProps {
   open: boolean;
   onClose: () => void;
-  config: AppConfig | null;
-  onSave: (payload: ConfigUpdatePayload) => Promise<void>;
+  serverConfig: AppConfig | null;
+  userSettings: UserSettings;
+  onSave: (next: UserSettings) => void;
+  onReset: () => void;
+}
+
+function AnthropicIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
+      <path d="M13.83 4h-2.9l5.9 16h2.9L13.83 4Zm-6.66 0L1.27 20h2.9l1.2-3.36h6.16L12.73 20h2.9L9.73 4H7.17Zm-.77 9.95 2.05-5.73 2.05 5.73H6.4Z" />
+    </svg>
+  );
+}
+
+function OpenAIIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
+      <path d="M21.5 10.6a5.4 5.4 0 0 0-.46-4.44 5.5 5.5 0 0 0-5.93-2.64A5.4 5.4 0 0 0 11 1.7a5.5 5.5 0 0 0-5.24 3.81 5.4 5.4 0 0 0-3.61 2.62 5.5 5.5 0 0 0 .68 6.45 5.4 5.4 0 0 0 .46 4.44 5.5 5.5 0 0 0 5.93 2.64A5.4 5.4 0 0 0 13.33 23.5a5.5 5.5 0 0 0 5.24-3.81 5.4 5.4 0 0 0 3.61-2.62 5.5 5.5 0 0 0-.68-6.47Zm-8.17 11.1a4.06 4.06 0 0 1-2.61-.95l.13-.08 4.33-2.5a.7.7 0 0 0 .35-.61v-6.1l1.83 1.06a.06.06 0 0 1 .04.05v5.05a4.08 4.08 0 0 1-4.07 4.08ZM4.58 18a4.06 4.06 0 0 1-.49-2.73l.13.08 4.33 2.5a.7.7 0 0 0 .71 0l5.29-3.05v2.11a.06.06 0 0 1-.03.05l-4.38 2.53A4.08 4.08 0 0 1 4.58 18Zm-1.14-9.45a4.06 4.06 0 0 1 2.13-1.78v5.16a.7.7 0 0 0 .35.61l5.28 3.05-1.83 1.06a.06.06 0 0 1-.06 0L4.93 14.1a4.08 4.08 0 0 1-1.49-5.55Zm15.05 3.5-5.28-3.05 1.83-1.06a.06.06 0 0 1 .06 0l4.38 2.53a4.08 4.08 0 0 1-.63 7.36v-5.17a.7.7 0 0 0-.36-.61Zm1.82-2.74-.13-.08-4.33-2.5a.7.7 0 0 0-.71 0l-5.29 3.05V7.67a.06.06 0 0 1 .03-.05l4.38-2.53a4.08 4.08 0 0 1 6.05 4.22ZM8.86 12.9l-1.83-1.06a.06.06 0 0 1-.04-.05V6.74a4.08 4.08 0 0 1 6.68-3.13l-.13.08-4.33 2.5a.7.7 0 0 0-.35.61v6.1Zm1-2.14 2.35-1.36 2.35 1.36v2.72l-2.35 1.36-2.35-1.36v-2.72Z" />
+    </svg>
+  );
 }
 
 function GeminiIcon({ className = "h-4 w-4" }: { className?: string }) {
@@ -42,14 +54,6 @@ function GroqIcon({ className = "h-4 w-4" }: { className?: string }) {
         d="M12 6.5a5.5 5.5 0 1 0 5.5 5.5h-2.5a3 3 0 1 1-3-3c1 0 1.9.5 2.4 1.2h2.8A5.5 5.5 0 0 0 12 6.5Z"
         fill="#fff"
       />
-    </svg>
-  );
-}
-
-function OpenAIIcon({ className = "h-4 w-4" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
-      <path d="M21.5 10.6a5.4 5.4 0 0 0-.46-4.44 5.5 5.5 0 0 0-5.93-2.64A5.4 5.4 0 0 0 11 1.7a5.5 5.5 0 0 0-5.24 3.81 5.4 5.4 0 0 0-3.61 2.62 5.5 5.5 0 0 0 .68 6.45 5.4 5.4 0 0 0 .46 4.44 5.5 5.5 0 0 0 5.93 2.64A5.4 5.4 0 0 0 13.33 23.5a5.5 5.5 0 0 0 5.24-3.81 5.4 5.4 0 0 0 3.61-2.62 5.5 5.5 0 0 0-.68-6.47Zm-8.17 11.1a4.06 4.06 0 0 1-2.61-.95l.13-.08 4.33-2.5a.7.7 0 0 0 .35-.61v-6.1l1.83 1.06a.06.06 0 0 1 .04.05v5.05a4.08 4.08 0 0 1-4.07 4.08ZM4.58 18a4.06 4.06 0 0 1-.49-2.73l.13.08 4.33 2.5a.7.7 0 0 0 .71 0l5.29-3.05v2.11a.06.06 0 0 1-.03.05l-4.38 2.53A4.08 4.08 0 0 1 4.58 18Zm-1.14-9.45a4.06 4.06 0 0 1 2.13-1.78v5.16a.7.7 0 0 0 .35.61l5.28 3.05-1.83 1.06a.06.06 0 0 1-.06 0L4.93 14.1a4.08 4.08 0 0 1-1.49-5.55Zm15.05 3.5-5.28-3.05 1.83-1.06a.06.06 0 0 1 .06 0l4.38 2.53a4.08 4.08 0 0 1-.63 7.36v-5.17a.7.7 0 0 0-.36-.61Zm1.82-2.74-.13-.08-4.33-2.5a.7.7 0 0 0-.71 0l-5.29 3.05V7.67a.06.06 0 0 1 .03-.05l4.38-2.53a4.08 4.08 0 0 1 6.05 4.22ZM8.86 12.9l-1.83-1.06a.06.06 0 0 1-.04-.05V6.74a4.08 4.08 0 0 1 6.68-3.13l-.13.08-4.33 2.5a.7.7 0 0 0-.35.61v6.1Zm1-2.14 2.35-1.36 2.35 1.36v2.72l-2.35 1.36-2.35-1.36v-2.72Z" />
     </svg>
   );
 }
@@ -84,132 +88,221 @@ function TavilyIcon({ className = "h-4 w-4" }: { className?: string }) {
   );
 }
 
-const PROVIDERS: {
+type CloudKeyField =
+  | "anthropic_api_key"
+  | "openai_api_key"
+  | "google_api_key"
+  | "groq_api_key"
+  | "tavily_api_key";
+
+interface ProviderMeta {
   id: ModelProvider;
   label: string;
-  defaultModel: string;
   icon: React.ReactNode;
-}[] = [
-  { id: "gemini", label: "Gemini", defaultModel: "gemini-2.5-flash", icon: <GeminiIcon className="h-4 w-4 shrink-0" /> },
-  { id: "groq", label: "Groq", defaultModel: "openai/gpt-oss-20b", icon: <GroqIcon className="h-4 w-4 shrink-0" /> },
-  { id: "openai", label: "OpenAI", defaultModel: "gpt-4o-mini", icon: <OpenAIIcon className="h-4 w-4 shrink-0" /> },
-  { id: "ollama", label: "Ollama", defaultModel: "llama3.1", icon: <OllamaIcon className="h-4 w-4 shrink-0" /> },
-  { id: "llamacpp", label: "llama.cpp", defaultModel: "local-model", icon: <LlamaCppIcon className="h-4 w-4 shrink-0" /> },
-];
+  models: string[];
+  defaultFastModel: string;
+  keyField?: CloudKeyField;
+  envVar?: string;
+  keyPlaceholder?: string;
+  hasKeyFlag?: keyof AppConfig;
+  baseUrlField?: "openai_base_url" | "ollama_base_url" | "llamacpp_base_url";
+  baseUrlEnv?: string;
+  defaultBaseUrl?: string;
+}
 
-type KeyField = "google_api_key" | "groq_api_key" | "openai_api_key" | "tavily_api_key";
-
-const ENV_CREDENTIALS: {
-  field: KeyField;
-  envVar: string;
-  label: string;
-  placeholder: string;
-  hasKeyFlag: keyof AppConfig;
-  icon: React.ReactNode;
-}[] = [
+const PROVIDERS: ProviderMeta[] = [
   {
-    field: "google_api_key",
-    envVar: "GEMINI_API_KEY",
-    label: "Gemini",
-    placeholder: "AIza...",
-    hasKeyFlag: "has_google_api_key",
-    icon: <GeminiIcon className="h-4 w-4 shrink-0" />,
+    id: "anthropic",
+    label: "Anthropic",
+    icon: <AnthropicIcon className="h-4 w-4 shrink-0 text-[#D97757]" />,
+    models: ["claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5", "claude-haiku-4-5"],
+    defaultFastModel: "claude-haiku-5-5",
+    keyField: "anthropic_api_key",
+    envVar: "ANTHROPIC_API_KEY",
+    keyPlaceholder: "sk-ant-...",
+    hasKeyFlag: "has_anthropic_api_key",
   },
   {
-    field: "groq_api_key",
-    envVar: "GROQ_API_KEY",
-    label: "Groq",
-    placeholder: "gsk_...",
-    hasKeyFlag: "has_groq_api_key",
-    icon: <GroqIcon className="h-4 w-4 shrink-0" />,
-  },
-  {
-    field: "openai_api_key",
-    envVar: "OPENAI_API_KEY",
+    id: "openai",
     label: "OpenAI",
-    placeholder: "sk-...",
-    hasKeyFlag: "has_openai_api_key",
     icon: <OpenAIIcon className="h-4 w-4 shrink-0" />,
+    models: ["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6-luna", "gpt-5-mini", "gpt-5"],
+    defaultFastModel: "gpt-6-luna",
+    keyField: "openai_api_key",
+    envVar: "OPENAI_API_KEY",
+    keyPlaceholder: "sk-...",
+    hasKeyFlag: "has_openai_api_key",
+    baseUrlField: "openai_base_url",
+    baseUrlEnv: "OPENAI_BASE_URL",
+    defaultBaseUrl: "https://api.openai.com",
   },
   {
-    field: "tavily_api_key",
-    envVar: "TAVILY_API_KEY",
-    label: "Tavily",
-    placeholder: "tvly-...",
-    hasKeyFlag: "has_tavily_api_key",
-    icon: <TavilyIcon className="h-4 w-4 shrink-0" />,
+    id: "gemini",
+    label: "Gemini",
+    icon: <GeminiIcon className="h-4 w-4 shrink-0" />,
+    models: ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-pro-preview", "gemini-2.5-flash"],
+    defaultFastModel: "gemini-3.5-flash-lite",
+    keyField: "google_api_key",
+    envVar: "GEMINI_API_KEY",
+    keyPlaceholder: "AIza...",
+    hasKeyFlag: "has_google_api_key",
+  },
+  {
+    id: "groq",
+    label: "Groq",
+    icon: <GroqIcon className="h-4 w-4 shrink-0" />,
+    models: ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+    defaultFastModel: "openai/gpt-oss-20b",
+    keyField: "groq_api_key",
+    envVar: "GROQ_API_KEY",
+    keyPlaceholder: "gsk_...",
+    hasKeyFlag: "has_groq_api_key",
+  },
+  {
+    id: "ollama",
+    label: "Ollama",
+    icon: <OllamaIcon className="h-4 w-4 shrink-0" />,
+    models: ["llama3.3", "qwen3", "deepseek-r1", "gemma3"],
+    defaultFastModel: "llama3.3",
+    baseUrlField: "ollama_base_url",
+    baseUrlEnv: "OLLAMA_BASE_URL",
+    defaultBaseUrl: "http://localhost:11434",
+  },
+  {
+    id: "llamacpp",
+    label: "llama.cpp",
+    icon: <LlamaCppIcon className="h-4 w-4 shrink-0" />,
+    models: ["local-model"],
+    defaultFastModel: "local-model",
+    baseUrlField: "llamacpp_base_url",
+    baseUrlEnv: "LLAMACPP_BASE_URL",
+    defaultBaseUrl: "http://localhost:8080",
   },
 ];
+
+function ModelSelector({
+  id,
+  label,
+  value,
+  presets,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  presets: string[];
+  onChange: (next: string) => void;
+}) {
+  const isPreset = presets.includes(value);
+  const [customMode, setCustomMode] = React.useState(!isPreset);
+
+  React.useEffect(() => {
+    setCustomMode(!presets.includes(value));
+  }, [presets, value]);
+
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Select
+        id={id}
+        value={customMode ? "__custom__" : value}
+        onChange={(e) => {
+          if (e.target.value === "__custom__") {
+            setCustomMode(true);
+          } else {
+            setCustomMode(false);
+            onChange(e.target.value);
+          }
+        }}
+      >
+        {presets.map((m) => (
+          <option key={m} value={m}>
+            {m}
+          </option>
+        ))}
+        <option value="__custom__">Custom model ID...</option>
+      </Select>
+      {customMode && (
+        <Input
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="Enter custom model identifier"
+          className="font-mono text-xs"
+        />
+      )}
+    </div>
+  );
+}
 
 export function SettingsModal({
   open,
   onClose,
-  config,
+  serverConfig,
+  userSettings,
   onSave,
+  onReset,
 }: SettingsModalProps) {
   const [modelProvider, setModelProvider] = React.useState<ModelProvider>("gemini");
-  const [modelName, setModelName] = React.useState("");
-  const [summarizationModel, setSummarizationModel] = React.useState("");
+  const [modelName, setModelName] = React.useState("gemini-3.5-flash");
+  const [summarizationModel, setSummarizationModel] = React.useState("gemini-3.5-flash-lite");
+  const [reasoningEffort, setReasoningEffort] = React.useState<ReasoningEffort>("low");
   const [searchProvider, setSearchProvider] = React.useState<SearchProvider>("duckduckgo");
   const [citationStyle, setCitationStyle] = React.useState<CitationStyle>("apa");
-  const [baseUrl, setBaseUrl] = React.useState("");
-  const [apiKeys, setApiKeys] = React.useState<Record<KeyField, string>>({
+  const [baseUrls, setBaseUrls] = React.useState({
+    openai_base_url: "https://api.openai.com",
+    ollama_base_url: "http://localhost:11434",
+    llamacpp_base_url: "http://localhost:8080",
+  });
+  const [apiKeys, setApiKeys] = React.useState<Record<CloudKeyField, string>>({
+    anthropic_api_key: "",
+    openai_api_key: "",
     google_api_key: "",
     groq_api_key: "",
-    openai_api_key: "",
     tavily_api_key: "",
   });
-  const [visibleKeys, setVisibleKeys] = React.useState<Record<KeyField, boolean>>({
-    google_api_key: false,
-    groq_api_key: false,
-    openai_api_key: false,
-    tavily_api_key: false,
-  });
+  const [visibleKeys, setVisibleKeys] = React.useState<Record<string, boolean>>({});
   const [envPasteOpen, setEnvPasteOpen] = React.useState(false);
   const [envText, setEnvText] = React.useState("");
-  const [saving, setSaving] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    if (!config || !open) return;
-    setModelProvider(config.model_provider);
-    setModelName(config.model_name);
-    setSummarizationModel(config.summarization_model);
-    setSearchProvider(config.search_provider);
-    setCitationStyle(config.citation_style);
-    if (config.model_provider === "ollama") setBaseUrl(config.ollama_base_url);
-    else if (config.model_provider === "llamacpp") setBaseUrl(config.llamacpp_base_url);
-    else if (config.model_provider === "openai") setBaseUrl(config.openai_base_url);
-    else setBaseUrl("");
+    if (!open) return;
+    const prov = userSettings.model_provider ?? serverConfig?.model_provider ?? "gemini";
+    setModelProvider(prov);
+    setModelName(userSettings.model_name ?? serverConfig?.model_name ?? "gemini-3.5-flash");
+    setSummarizationModel(
+      userSettings.summarization_model ?? serverConfig?.summarization_model ?? "gemini-3.5-flash-lite"
+    );
+    setReasoningEffort(userSettings.reasoning_effort ?? serverConfig?.reasoning_effort ?? "low");
+    setSearchProvider(userSettings.search_provider ?? serverConfig?.search_provider ?? "duckduckgo");
+    setCitationStyle(userSettings.citation_style ?? serverConfig?.citation_style ?? "apa");
+    setBaseUrls({
+      openai_base_url:
+        userSettings.openai_base_url ?? serverConfig?.openai_base_url ?? "https://api.openai.com",
+      ollama_base_url:
+        userSettings.ollama_base_url ?? serverConfig?.ollama_base_url ?? "http://localhost:11434",
+      llamacpp_base_url:
+        userSettings.llamacpp_base_url ?? serverConfig?.llamacpp_base_url ?? "http://localhost:8080",
+    });
     setApiKeys({
-      google_api_key: "",
-      groq_api_key: "",
-      openai_api_key: "",
-      tavily_api_key: "",
+      anthropic_api_key: userSettings.anthropic_api_key ?? "",
+      openai_api_key: userSettings.openai_api_key ?? "",
+      google_api_key: userSettings.google_api_key ?? "",
+      groq_api_key: userSettings.groq_api_key ?? "",
+      tavily_api_key: userSettings.tavily_api_key ?? "",
     });
-    setVisibleKeys({
-      google_api_key: false,
-      groq_api_key: false,
-      openai_api_key: false,
-      tavily_api_key: false,
-    });
+    setVisibleKeys({});
     setEnvPasteOpen(false);
     setEnvText("");
-    setError(null);
-  }, [config, open]);
+  }, [open, serverConfig, userSettings]);
+
+  const activeProvider = PROVIDERS.find((p) => p.id === modelProvider) ?? PROVIDERS[0];
 
   const handleProviderChange = (next: ModelProvider) => {
     setModelProvider(next);
-    if (config) {
-      if (next === "ollama") setBaseUrl(config.ollama_base_url);
-      else if (next === "llamacpp") setBaseUrl(config.llamacpp_base_url);
-      else if (next === "openai") setBaseUrl(config.openai_base_url);
-      else setBaseUrl("");
-    }
     const meta = PROVIDERS.find((p) => p.id === next);
-    if (meta && config && next !== config.model_provider) {
-      setModelName(meta.defaultModel);
-      setSummarizationModel(meta.defaultModel);
+    if (meta) {
+      setModelName(meta.models[0]);
+      setSummarizationModel(meta.defaultFastModel);
     }
   };
 
@@ -230,12 +323,13 @@ export function SettingsModal({
 
     if (parsed.MODEL_PROVIDER) {
       const p = parsed.MODEL_PROVIDER.toLowerCase() as ModelProvider;
-      if (PROVIDERS.some((item) => item.id === p)) {
-        setModelProvider(p);
-      }
+      if (PROVIDERS.some((item) => item.id === p)) setModelProvider(p);
     }
     if (parsed.MODEL_NAME) setModelName(parsed.MODEL_NAME);
     if (parsed.SUMMARIZATION_MODEL) setSummarizationModel(parsed.SUMMARIZATION_MODEL);
+    if (parsed.REASONING_EFFORT === "low" || parsed.REASONING_EFFORT === "medium" || parsed.REASONING_EFFORT === "high") {
+      setReasoningEffort(parsed.REASONING_EFFORT);
+    }
     if (parsed.SEARCH_PROVIDER === "duckduckgo" || parsed.SEARCH_PROVIDER === "tavily") {
       setSearchProvider(parsed.SEARCH_PROVIDER);
     }
@@ -247,14 +341,18 @@ export function SettingsModal({
     ) {
       setCitationStyle(parsed.CITATION_STYLE);
     }
-    if (parsed.OLLAMA_BASE_URL) setBaseUrl(parsed.OLLAMA_BASE_URL);
-    if (parsed.LLAMACPP_BASE_URL) setBaseUrl(parsed.LLAMACPP_BASE_URL);
-    if (parsed.OPENAI_BASE_URL) setBaseUrl(parsed.OPENAI_BASE_URL);
+
+    setBaseUrls((prev) => ({
+      openai_base_url: parsed.OPENAI_BASE_URL || prev.openai_base_url,
+      ollama_base_url: parsed.OLLAMA_BASE_URL || prev.ollama_base_url,
+      llamacpp_base_url: parsed.LLAMACPP_BASE_URL || prev.llamacpp_base_url,
+    }));
 
     setApiKeys((prev) => ({
+      anthropic_api_key: parsed.ANTHROPIC_API_KEY || prev.anthropic_api_key,
+      openai_api_key: parsed.OPENAI_API_KEY || prev.openai_api_key,
       google_api_key: parsed.GEMINI_API_KEY || parsed.GOOGLE_API_KEY || prev.google_api_key,
       groq_api_key: parsed.GROQ_API_KEY || prev.groq_api_key,
-      openai_api_key: parsed.OPENAI_API_KEY || prev.openai_api_key,
       tavily_api_key: parsed.TAVILY_API_KEY || prev.tavily_api_key,
     }));
 
@@ -262,47 +360,34 @@ export function SettingsModal({
     setEnvText("");
   };
 
-  const showBaseUrl =
-    modelProvider === "ollama" ||
-    modelProvider === "llamacpp" ||
-    modelProvider === "openai";
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
-    setError(null);
-    try {
-      const payload: ConfigUpdatePayload = {
-        model_provider: modelProvider,
-        model_name: modelName.trim() || undefined,
-        summarization_model: summarizationModel.trim() || undefined,
-        search_provider: searchProvider,
-        citation_style: citationStyle,
-      };
-
-      if (modelProvider === "ollama" && baseUrl.trim()) {
-        payload.ollama_base_url = baseUrl.trim();
-      } else if (modelProvider === "llamacpp" && baseUrl.trim()) {
-        payload.llamacpp_base_url = baseUrl.trim();
-      } else if (modelProvider === "openai" && baseUrl.trim()) {
-        payload.openai_base_url = baseUrl.trim();
-      }
-
-      for (const cred of ENV_CREDENTIALS) {
-        const val = apiKeys[cred.field].trim();
-        if (val) {
-          payload[cred.field] = val;
-        }
-      }
-
-      await onSave(payload);
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save settings");
-    } finally {
-      setSaving(false);
-    }
+    onSave({
+      model_provider: modelProvider,
+      model_name: modelName.trim() || activeProvider.models[0],
+      summarization_model: summarizationModel.trim() || activeProvider.defaultFastModel,
+      reasoning_effort: reasoningEffort,
+      search_provider: searchProvider,
+      citation_style: citationStyle,
+      openai_base_url: baseUrls.openai_base_url.trim() || undefined,
+      ollama_base_url: baseUrls.ollama_base_url.trim() || undefined,
+      llamacpp_base_url: baseUrls.llamacpp_base_url.trim() || undefined,
+      anthropic_api_key: apiKeys.anthropic_api_key.trim() || undefined,
+      openai_api_key: apiKeys.openai_api_key.trim() || undefined,
+      google_api_key: apiKeys.google_api_key.trim() || undefined,
+      groq_api_key: apiKeys.groq_api_key.trim() || undefined,
+      tavily_api_key: apiKeys.tavily_api_key.trim() || undefined,
+    });
+    onClose();
   };
+
+  const showReasoning =
+    modelProvider === "groq" || modelProvider === "openai" || modelProvider === "gemini";
+
+  const activeServerKeyConfigured = Boolean(
+    activeProvider.hasKeyFlag && serverConfig?.[activeProvider.hasKeyFlag]
+  );
+  const tavilyServerConfigured = Boolean(serverConfig?.has_tavily_api_key);
 
   return (
     <Dialog
@@ -310,19 +395,13 @@ export function SettingsModal({
       onClose={onClose}
       className="max-w-xl"
       title="Settings"
-      description="Choose a model provider and configure your .env API keys."
+      description="Stored locally in your browser (localStorage) and sent per request—never shared across users."
     >
       <form onSubmit={handleSubmit} className="space-y-5">
-        {error && (
-          <div className="rounded-md border border-[var(--accent-red)]/40 bg-[var(--accent-red-subtle)] px-3.5 py-2.5 text-[13px] text-[var(--accent-red)]">
-            {error}
-          </div>
-        )}
-
-        {/* Compact Segmented Provider Selector */}
+        {/* AI Company Picker */}
         <div className="space-y-2">
-          <Label>Provider</Label>
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+          <Label>AI Provider</Label>
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
             {PROVIDERS.map((prov) => {
               const selected = modelProvider === prov.id;
               return (
@@ -331,7 +410,7 @@ export function SettingsModal({
                   type="button"
                   onClick={() => handleProviderChange(prov.id)}
                   className={cn(
-                    "inline-flex h-9 items-center justify-center gap-2 rounded-md border px-2.5 text-[13px] font-medium transition-colors cursor-pointer",
+                    "inline-flex h-9 items-center justify-center gap-2 rounded-md border px-3 text-[13px] font-medium transition-colors cursor-pointer",
                     selected
                       ? "border-text bg-surface text-text"
                       : "border-border-variant bg-background text-subtext hover:border-border hover:text-text"
@@ -345,42 +424,38 @@ export function SettingsModal({
           </div>
         </div>
 
-        {/* Aligned 2x2 Model & Research Grid */}
+        {/* Relevant Model & Output Controls */}
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="model-name">Primary Model</Label>
-            <Input
-              id="model-name"
-              value={modelName}
-              onChange={(e) => setModelName(e.target.value)}
-              placeholder="e.g. openai/gpt-oss-20b"
-            />
-          </div>
+          <ModelSelector
+            id="model-name"
+            label="Primary Model"
+            value={modelName}
+            presets={activeProvider.models}
+            onChange={setModelName}
+          />
+
+          <ModelSelector
+            id="sum-model"
+            label="Summarization Model"
+            value={summarizationModel}
+            presets={activeProvider.models}
+            onChange={setSummarizationModel}
+          />
 
           <div className="space-y-1.5">
-            <Label htmlFor="sum-model">Summarization Model</Label>
-            <Input
-              id="sum-model"
-              value={summarizationModel}
-              onChange={(e) => setSummarizationModel(e.target.value)}
-              placeholder="e.g. openai/gpt-oss-20b"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="search-provider">Search</Label>
+            <Label htmlFor="search-provider">Search Engine</Label>
             <Select
               id="search-provider"
               value={searchProvider}
               onChange={(e) => setSearchProvider(e.target.value as SearchProvider)}
             >
-              <option value="duckduckgo">DuckDuckGo</option>
-              <option value="tavily">Tavily</option>
+              <option value="duckduckgo">DuckDuckGo (No key needed)</option>
+              <option value="tavily">Tavily Search (API key)</option>
             </Select>
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="citation-style">Citations</Label>
+            <Label htmlFor="citation-style">Citation Format</Label>
             <Select
               id="citation-style"
               value={citationStyle}
@@ -393,28 +468,44 @@ export function SettingsModal({
             </Select>
           </div>
 
-          {showBaseUrl && (
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="provider-base-url">
-                {modelProvider === "ollama"
-                  ? "Ollama URL"
-                  : modelProvider === "llamacpp"
-                  ? "llama.cpp URL"
-                  : "OpenAI Base URL"}
-              </Label>
+          {showReasoning && (
+            <div className="space-y-1.5">
+              <Label htmlFor="reasoning-effort">Reasoning Effort</Label>
+              <Select
+                id="reasoning-effort"
+                value={reasoningEffort}
+                onChange={(e) => setReasoningEffort(e.target.value as ReasoningEffort)}
+              >
+                <option value="low">Low (Fastest)</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </Select>
+            </div>
+          )}
+
+          {activeProvider.baseUrlField && (
+            <div className={cn("space-y-1.5", !showReasoning && "sm:col-span-2")}>
+              <Label htmlFor="provider-base-url">{activeProvider.baseUrlEnv}</Label>
               <Input
                 id="provider-base-url"
-                value={baseUrl}
-                onChange={(e) => setBaseUrl(e.target.value)}
+                value={baseUrls[activeProvider.baseUrlField]}
+                onChange={(e) =>
+                  setBaseUrls((prev) => ({
+                    ...prev,
+                    [activeProvider.baseUrlField!]: e.target.value,
+                  }))
+                }
+                placeholder={activeProvider.defaultBaseUrl}
+                className="font-mono text-xs"
               />
             </div>
           )}
         </div>
 
-        {/* Clean Aligned .env Rows */}
+        {/* Relevant .env Credentials Only */}
         <div className="space-y-3 border-t border-border-variant pt-4">
           <div className="flex items-center justify-between">
-            <Label>API Keys (.env)</Label>
+            <Label>Your .env Credentials</Label>
             <button
               type="button"
               onClick={() => setEnvPasteOpen((v) => !v)}
@@ -431,7 +522,7 @@ export function SettingsModal({
                 rows={4}
                 value={envText}
                 onChange={(e) => setEnvText(e.target.value)}
-                placeholder={"GROQ_API_KEY=gsk_...\nGEMINI_API_KEY=AIza...\nOPENAI_API_KEY=sk-...\nTAVILY_API_KEY=tvly-..."}
+                placeholder={"ANTHROPIC_API_KEY=sk-ant-...\nOPENAI_API_KEY=sk-...\nGEMINI_API_KEY=AIza...\nGROQ_API_KEY=gsk_...\nTAVILY_API_KEY=tvly-..."}
                 className="w-full rounded-md border border-border bg-panel p-2.5 font-mono text-xs text-text outline-none placeholder:text-muted focus:border-text"
               />
               <div className="flex justify-end">
@@ -448,79 +539,156 @@ export function SettingsModal({
             </div>
           )}
 
-          <div className="space-y-2">
-            {ENV_CREDENTIALS.map((cred) => {
-              const isConfigured = config ? Boolean(config[cred.hasKeyFlag]) : false;
-              const isVisible = visibleKeys[cred.field];
-              return (
-                <div
-                  key={cred.field}
-                  className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3"
-                >
-                  <div className="flex w-36 shrink-0 items-center justify-between pr-1">
-                    <span className="flex items-center gap-2 text-[13px] font-medium text-text">
-                      {cred.icon}
-                      <span>{cred.label}</span>
-                    </span>
-                    <span
-                      className={cn(
-                        "h-2 w-2 rounded-full",
-                        isConfigured ? "bg-[var(--accent-green)]" : "bg-border"
-                      )}
-                      title={isConfigured ? `${cred.envVar} configured` : `${cred.envVar} not set`}
-                    />
-                  </div>
-
-                  <div className="relative flex-1">
-                    <Input
-                      id={cred.field}
-                      type={isVisible ? "text" : "password"}
-                      value={apiKeys[cred.field]}
-                      onChange={(e) =>
-                        setApiKeys((prev) => ({
-                          ...prev,
-                          [cred.field]: e.target.value,
-                        }))
-                      }
-                      placeholder={
-                        isConfigured
-                          ? `${cred.envVar}=•••••••• (leave blank to keep)`
-                          : `${cred.envVar}=${cred.placeholder}`
-                      }
-                      className="pr-9 font-mono text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setVisibleKeys((prev) => ({
-                          ...prev,
-                          [cred.field]: !prev[cred.field],
-                        }))
-                      }
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-subtext hover:text-text cursor-pointer"
-                      aria-label={isVisible ? `Hide ${cred.label} key` : `Show ${cred.label} key`}
-                    >
-                      {isVisible ? (
-                        <EyeOff className="h-3.5 w-3.5" />
-                      ) : (
-                        <Eye className="h-3.5 w-3.5" />
-                      )}
-                    </button>
-                  </div>
+          <div className="space-y-2.5">
+            {activeProvider.keyField && (
+              <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                <div className="flex w-32 shrink-0 items-center justify-between pr-1">
+                  <span className="flex items-center gap-2 text-[13px] font-medium text-text">
+                    {activeProvider.icon}
+                    <span>{activeProvider.label}</span>
+                  </span>
+                  <span
+                    className={cn(
+                      "h-2 w-2 rounded-full",
+                      apiKeys[activeProvider.keyField] || activeServerKeyConfigured
+                        ? "bg-[var(--accent-green)]"
+                        : "bg-border"
+                    )}
+                    title={
+                      apiKeys[activeProvider.keyField]
+                        ? "Saved in your browser"
+                        : activeServerKeyConfigured
+                        ? "Server fallback configured"
+                        : `${activeProvider.envVar} not set`
+                    }
+                  />
                 </div>
-              );
-            })}
+                <div className="relative flex-1">
+                  <Input
+                    type={visibleKeys[activeProvider.keyField] ? "text" : "password"}
+                    value={apiKeys[activeProvider.keyField]}
+                    onChange={(e) =>
+                      setApiKeys((prev) => ({
+                        ...prev,
+                        [activeProvider.keyField!]: e.target.value,
+                      }))
+                    }
+                    placeholder={
+                      activeServerKeyConfigured
+                        ? `${activeProvider.envVar} (server fallback active; enter yours to override)`
+                        : `${activeProvider.envVar}=${activeProvider.keyPlaceholder}`
+                    }
+                    className="pr-9 font-mono text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setVisibleKeys((prev) => ({
+                        ...prev,
+                        [activeProvider.keyField!]: !prev[activeProvider.keyField!],
+                      }))
+                    }
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-subtext hover:text-text cursor-pointer"
+                    aria-label="Toggle API key visibility"
+                  >
+                    {visibleKeys[activeProvider.keyField] ? (
+                      <EyeOff className="h-3.5 w-3.5" />
+                    ) : (
+                      <Eye className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {searchProvider === "tavily" && (
+              <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                <div className="flex w-32 shrink-0 items-center justify-between pr-1">
+                  <span className="flex items-center gap-2 text-[13px] font-medium text-text">
+                    <TavilyIcon className="h-4 w-4 shrink-0" />
+                    <span>Tavily</span>
+                  </span>
+                  <span
+                    className={cn(
+                      "h-2 w-2 rounded-full",
+                      apiKeys.tavily_api_key || tavilyServerConfigured
+                        ? "bg-[var(--accent-green)]"
+                        : "bg-border"
+                    )}
+                    title={
+                      apiKeys.tavily_api_key
+                        ? "Saved in your browser"
+                        : tavilyServerConfigured
+                        ? "Server fallback configured"
+                        : "TAVILY_API_KEY not set"
+                    }
+                  />
+                </div>
+                <div className="relative flex-1">
+                  <Input
+                    type={visibleKeys.tavily_api_key ? "text" : "password"}
+                    value={apiKeys.tavily_api_key}
+                    onChange={(e) =>
+                      setApiKeys((prev) => ({
+                        ...prev,
+                        tavily_api_key: e.target.value,
+                      }))
+                    }
+                    placeholder={
+                      tavilyServerConfigured
+                        ? "TAVILY_API_KEY (server fallback active; enter yours to override)"
+                        : "TAVILY_API_KEY=tvly-..."
+                    }
+                    className="pr-9 font-mono text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setVisibleKeys((prev) => ({
+                        ...prev,
+                        tavily_api_key: !prev.tavily_api_key,
+                      }))
+                    }
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-subtext hover:text-text cursor-pointer"
+                    aria-label="Toggle Tavily key visibility"
+                  >
+                    {visibleKeys.tavily_api_key ? (
+                      <EyeOff className="h-3.5 w-3.5" />
+                    ) : (
+                      <Eye className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {!activeProvider.keyField && searchProvider !== "tavily" && (
+              <p className="text-xs text-subtext">
+                No API keys required for {activeProvider.label} + DuckDuckGo.
+              </p>
+            )}
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-border-variant pt-4">
-          <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
+        <div className="flex items-center justify-between gap-2 border-t border-border-variant pt-4">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              onReset();
+              onClose();
+            }}
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset
           </Button>
-          <Button type="submit" disabled={saving}>
-            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-            Save
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit">Save</Button>
+          </div>
         </div>
       </form>
     </Dialog>

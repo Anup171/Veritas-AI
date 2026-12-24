@@ -32,16 +32,26 @@ import {
   fetchHistory,
   fetchHistoryReport,
   startResearchStream,
-  updateConfig,
 } from "@/lib/api";
 import type {
   AppConfig,
   CitationStyle,
-  ConfigUpdatePayload,
   HistoryItem,
   ProgressEvent,
   ResearchResult,
+  UserSettings,
 } from "@/types/research";
+
+const USER_SETTINGS_KEY = "veritas-user-settings-v1";
+
+function loadUserSettings(): UserSettings {
+  try {
+    const raw = localStorage.getItem(USER_SETTINGS_KEY);
+    return raw ? (JSON.parse(raw) as UserSettings) : {};
+  } catch {
+    return {};
+  }
+}
 
 interface StarterCard {
   id: string;
@@ -115,6 +125,7 @@ export default function App() {
   const [paramsOpen, setParamsOpen] = React.useState(false);
 
   const [config, setConfig] = React.useState<AppConfig | null>(null);
+  const [userSettings, setUserSettings] = React.useState<UserSettings>(loadUserSettings);
   const [history, setHistory] = React.useState<HistoryItem[]>([]);
 
   // Prompt & research parameters (Breadth & Depth controls)
@@ -156,7 +167,7 @@ export default function App() {
         setResultsPerQuery(cfg.max_search_results_per_query);
         setMaxSections(cfg.max_report_sections);
         setMinCredibility(cfg.min_credibility_score);
-        setCitationStyle(cfg.citation_style);
+        setCitationStyle(userSettings.citation_style ?? cfg.citation_style);
       })
       .catch(() => {
         // Non-fatal on initial load
@@ -187,10 +198,28 @@ export default function App() {
     }
   }, []);
 
-  const handleSaveConfig = async (payload: ConfigUpdatePayload) => {
-    const updated = await updateConfig(payload);
-    setConfig(updated);
-    setCitationStyle(updated.citation_style);
+  const handleSaveSettings = (next: UserSettings) => {
+    setUserSettings(next);
+    try {
+      localStorage.setItem(USER_SETTINGS_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+    if (next.citation_style) {
+      setCitationStyle(next.citation_style);
+    }
+  };
+
+  const handleResetSettings = () => {
+    setUserSettings({});
+    try {
+      localStorage.removeItem(USER_SETTINGS_KEY);
+    } catch {
+      // Ignore
+    }
+    if (config?.citation_style) {
+      setCitationStyle(config.citation_style);
+    }
   };
 
   const handleNewResearch = () => {
@@ -234,6 +263,7 @@ export default function App() {
     try {
       await startResearchStream(
         {
+          ...userSettings,
           topic: targetTopic,
           max_search_queries: maxQueries,
           max_search_results_per_query: resultsPerQuery,
@@ -588,7 +618,7 @@ export default function App() {
                     </button>
 
                     <div className="flex items-center gap-3">
-                      {config && (
+                      {(userSettings.model_name || config?.model_name) && (
                         <button
                           type="button"
                           onClick={() => setSettingsOpen(true)}
@@ -596,7 +626,7 @@ export default function App() {
                         >
                           <Cpu className="h-4 w-4" />
                           <span className="max-w-[220px] truncate font-mono text-[13px]">
-                            {config.model_name}
+                            {userSettings.model_name || config?.model_name}
                           </span>
                           <ChevronDown className="h-3.5 w-3.5 opacity-70" />
                         </button>
@@ -681,8 +711,10 @@ export default function App() {
       <SettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
-        config={config}
-        onSave={handleSaveConfig}
+        serverConfig={config}
+        userSettings={userSettings}
+        onSave={handleSaveSettings}
+        onReset={handleResetSettings}
       />
     </div>
   );

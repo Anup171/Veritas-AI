@@ -111,6 +111,15 @@ def get_llm(
     local_timeout = max(request_timeout, 120.0)
     max_retries = max(int(config.llm_max_retries), 0)
 
+    if provider == "anthropic":
+        return ChatOpenAI(
+            model=model_name,
+            base_url="https://api.anthropic.com/v1",
+            api_key=config.anthropic_api_key,
+            temperature=temperature,
+            timeout=request_timeout,
+            max_retries=max_retries,
+        )
     if provider == "ollama":
         return ChatOllama(
             model=model_name,
@@ -122,7 +131,7 @@ def get_llm(
     if provider == "openai":
         return ChatOpenAI(
             model=model_name,
-            base_url=f"{config.openai_base_url}/v1",
+            base_url=f"{config.openai_base_url.rstrip('/')}/v1",
             api_key=config.openai_api_key,
             temperature=temperature,
             timeout=request_timeout,
@@ -131,7 +140,7 @@ def get_llm(
     if provider == "llamacpp":
         return ChatOpenAI(
             model=model_name,
-            base_url=f"{config.llamacpp_base_url}/v1",
+            base_url=f"{config.llamacpp_base_url.rstrip('/')}/v1",
             api_key="not-needed",
             temperature=temperature,
             timeout=local_timeout,
@@ -145,8 +154,8 @@ def get_llm(
             "timeout": request_timeout,
             "max_retries": max_retries,
         }
-        if "gpt-oss" in model_name.lower():
-            groq_kwargs["reasoning_effort"] = "low"
+        if "gpt-oss" in model_name.lower() and config.reasoning_effort in ("low", "medium", "high"):
+            groq_kwargs["reasoning_effort"] = config.reasoning_effort
         return ChatGroq(**groq_kwargs)
 
     return ChatGoogleGenerativeAI(

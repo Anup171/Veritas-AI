@@ -59,9 +59,10 @@ _research_lock = asyncio.Lock()
 
 
 class ConfigUpdateRequest(BaseModel):
-    model_provider: Optional[Literal["gemini", "ollama", "openai", "llamacpp", "groq"]] = None
+    model_provider: Optional[Literal["anthropic", "openai", "gemini", "groq", "ollama", "llamacpp"]] = None
     model_name: Optional[str] = Field(default=None, min_length=1, max_length=200)
     summarization_model: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    reasoning_effort: Optional[Literal["low", "medium", "high"]] = None
     search_provider: Optional[Literal["duckduckgo", "tavily"]] = None
     max_search_queries: Optional[int] = Field(default=None, ge=1, le=10)
     max_search_results_per_query: Optional[int] = Field(default=None, ge=1, le=15)
@@ -71,6 +72,7 @@ class ConfigUpdateRequest(BaseModel):
     ollama_base_url: Optional[str] = None
     llamacpp_base_url: Optional[str] = None
     openai_base_url: Optional[str] = None
+    anthropic_api_key: Optional[str] = None
     google_api_key: Optional[str] = None
     openai_api_key: Optional[str] = None
     groq_api_key: Optional[str] = None
@@ -85,6 +87,19 @@ class ResearchRequest(BaseModel):
     min_credibility_score: Optional[int] = Field(default=None, ge=0, le=100)
     citation_style: Optional[Literal["apa", "mla", "chicago", "ieee"]] = None
     use_cache: bool = True
+    model_provider: Optional[Literal["anthropic", "openai", "gemini", "groq", "ollama", "llamacpp"]] = None
+    model_name: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    summarization_model: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    reasoning_effort: Optional[Literal["low", "medium", "high"]] = None
+    search_provider: Optional[Literal["duckduckgo", "tavily"]] = None
+    ollama_base_url: Optional[str] = None
+    llamacpp_base_url: Optional[str] = None
+    openai_base_url: Optional[str] = None
+    anthropic_api_key: Optional[str] = None
+    google_api_key: Optional[str] = None
+    openai_api_key: Optional[str] = None
+    groq_api_key: Optional[str] = None
+    tavily_api_key: Optional[str] = None
 
 
 class ExportRequest(BaseModel):
@@ -108,6 +123,7 @@ def _safe_config_snapshot() -> Dict[str, Any]:
         "model_provider": config.model_provider,
         "model_name": config.model_name,
         "summarization_model": config.summarization_model,
+        "reasoning_effort": config.reasoning_effort,
         "search_provider": config.search_provider,
         "max_search_queries": config.max_search_queries,
         "max_search_results_per_query": config.max_search_results_per_query,
@@ -117,6 +133,7 @@ def _safe_config_snapshot() -> Dict[str, Any]:
         "ollama_base_url": config.ollama_base_url,
         "llamacpp_base_url": config.llamacpp_base_url,
         "openai_base_url": config.openai_base_url,
+        "has_anthropic_api_key": bool(config.anthropic_api_key),
         "has_google_api_key": bool(config.google_api_key),
         "has_openai_api_key": bool(config.openai_api_key),
         "has_groq_api_key": bool(config.groq_api_key),
@@ -231,7 +248,7 @@ async def update_config(payload: ConfigUpdateRequest) -> Dict[str, Any]:
             status_code=409,
             detail="Cannot update configuration while a research run is in progress.",
         )
-    secret_fields = {"google_api_key", "openai_api_key", "groq_api_key", "tavily_api_key"}
+    secret_fields = {"anthropic_api_key", "google_api_key", "openai_api_key", "groq_api_key", "tavily_api_key"}
     for field_name, value in payload.model_dump(exclude_none=True).items():
         if field_name in secret_fields and isinstance(value, str) and not value.strip():
             continue
@@ -323,14 +340,31 @@ async def stream_research(http_request: Request, request: ResearchRequest) -> St
                 "max_report_sections",
                 "min_credibility_score",
                 "citation_style",
+                "model_provider",
+                "model_name",
+                "summarization_model",
+                "reasoning_effort",
+                "search_provider",
+                "ollama_base_url",
+                "llamacpp_base_url",
+                "openai_base_url",
+                "anthropic_api_key",
+                "google_api_key",
+                "openai_api_key",
+                "groq_api_key",
+                "tavily_api_key",
             )
+            secret_fields = {"anthropic_api_key", "google_api_key", "openai_api_key", "groq_api_key", "tavily_api_key"}
             previous = {name: getattr(config, name) for name in override_fields}
             applied_override = False
             for name in override_fields:
                 val = getattr(request, name)
-                if val is not None:
-                    setattr(config, name, val)
-                    applied_override = True
+                if val is None:
+                    continue
+                if name in secret_fields and isinstance(val, str) and not val.strip():
+                    continue
+                setattr(config, name, val.strip() if isinstance(val, str) else val)
+                applied_override = True
             if applied_override:
                 refresh_search_tools()
 
@@ -364,7 +398,8 @@ async def stream_research(http_request: Request, request: ResearchRequest) -> St
 
                 cache = ResearchCache()
                 cache_key = (
-                    f"{topic}::q={config.max_search_queries}"
+                    f"{topic}::p={config.model_provider}::m={config.model_name}"
+                    f"::q={config.max_search_queries}"
                     f"::r={config.max_search_results_per_query}"
                     f"::s={config.max_report_sections}"
                     f"::c={config.min_credibility_score}"
