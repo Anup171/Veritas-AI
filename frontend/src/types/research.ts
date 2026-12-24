@@ -114,17 +114,10 @@ export interface ResearchResult {
 }
 
 export interface HistoryItem {
+  id: string;
   topic: string;
   timestamp: string;
-  filename: string | null;
-  available: boolean;
-  metadata: {
-    sources?: number;
-    sections?: number;
-    findings?: number;
-    elapsed_seconds?: number;
-    total_tokens?: number;
-  };
+  result: ResearchResult;
 }
 
 export interface ResearchRunParams extends UserSettings {

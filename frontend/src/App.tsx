@@ -23,16 +23,14 @@ import { SettingsModal, formatModelLabel } from "@/components/SettingsModal";
 import { ResearchProgress } from "@/components/ResearchProgress";
 import { ReportWorkspace } from "@/components/ReportWorkspace";
 import {
-  clearHistory,
   fetchConfig,
-  fetchHistory,
-  fetchHistoryReport,
   startResearchStream,
 } from "@/lib/api";
 import type {
   AppConfig,
   CitationStyle,
   HistoryItem,
+  ModelProvider,
   ProgressEvent,
   ReasoningEffort,
   ResearchResult,
@@ -40,6 +38,8 @@ import type {
 } from "@/types/research";
 
 const USER_SETTINGS_KEY = "veritas-user-settings-v1";
+const HISTORY_KEY = "veritas-history-v1";
+const MAX_HISTORY_ITEMS = 20;
 
 function loadUserSettings(): UserSettings {
   try {
@@ -48,6 +48,52 @@ function loadUserSettings(): UserSettings {
   } catch {
     return {};
   }
+}
+
+function loadHistory(): HistoryItem[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is HistoryItem =>
+        Boolean(item && typeof item.id === "string" && typeof item.topic === "string" && item.result?.report)
+    );
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory(items: HistoryItem[]): HistoryItem[] {
+  let trimmed = items.slice(0, MAX_HISTORY_ITEMS);
+  while (trimmed.length >= 0) {
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(trimmed));
+      return trimmed;
+    } catch {
+      if (trimmed.length === 0) break;
+      trimmed = trimmed.slice(0, -1);
+    }
+  }
+  return items;
+}
+
+function hasKeyForProvider(
+  provider: ModelProvider,
+  userSettings: UserSettings,
+  serverConfig: AppConfig | null
+): boolean {
+  if (provider === "anthropic") {
+    return Boolean(userSettings.anthropic_api_key || serverConfig?.has_anthropic_api_key);
+  }
+  if (provider === "openai") {
+    return Boolean(userSettings.openai_api_key || serverConfig?.has_openai_api_key);
+  }
+  if (provider === "groq") {
+    return Boolean(userSettings.groq_api_key || serverConfig?.has_groq_api_key);
+  }
+  return Boolean(userSettings.google_api_key || serverConfig?.has_google_api_key);
 }
 
 interface StarterCard {
@@ -122,7 +168,7 @@ export default function App() {
 
   const [config, setConfig] = React.useState<AppConfig | null>(null);
   const [userSettings, setUserSettings] = React.useState<UserSettings>(loadUserSettings);
-  const [history, setHistory] = React.useState<HistoryItem[]>([]);
+  const [history, setHistory] = React.useState<HistoryItem[]>(loadHistory);
 
   // Prompt & research parameters (Breadth & Depth controls)
   const [topic, setTopic] = React.useState("");
@@ -139,7 +185,7 @@ export default function App() {
   const [events, setEvents] = React.useState<ProgressEvent[]>([]);
   const [elapsedSeconds, setElapsedSeconds] = React.useState(0);
   const [result, setResult] = React.useState<ResearchResult | null>(null);
-  const [activeHistoryFile, setActiveHistoryFile] = React.useState<string | null>(null);
+  const [activeHistoryId, setActiveHistoryId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
   const abortRef = React.useRef<AbortController | null>(null);
@@ -168,12 +214,6 @@ export default function App() {
       .catch(() => {
         // Non-fatal on initial load
       });
-
-    fetchHistory()
-      .then(setHistory)
-      .catch(() => {
-        // Non-fatal
-      });
   }, []);
 
   React.useEffect(() => {
@@ -184,15 +224,6 @@ export default function App() {
     }, 500);
     return () => window.clearInterval(timer);
   }, [isRunning]);
-
-  const refreshHistory = React.useCallback(async () => {
-    try {
-      const items = await fetchHistory();
-      setHistory(items);
-    } catch {
-      // Ignore
-    }
-  }, []);
 
   const handleSaveSettings = (next: UserSettings) => {
     setUserSettings(next);
@@ -228,8 +259,13 @@ export default function App() {
     }
   };
 
+  const activeProvider: ModelProvider =
+    userSettings.model_provider ?? config?.model_provider ?? "gemini";
+  const activeModelId = userSettings.model_name ?? config?.model_name ?? "gemini-3.5-flash";
+  const activeSearchProvider = userSettings.search_provider ?? config?.search_provider ?? "duckduckgo";
   const activeEffort: ReasoningEffort =
     userSettings.reasoning_effort ?? config?.reasoning_effort ?? "low";
+  const activeProviderReady = hasKeyForProvider(activeProvider, userSettings, config);
 
   const handleNewResearch = () => {
     if (isRunning) {
@@ -239,7 +275,7 @@ export default function App() {
     setActiveTopic("");
     setEvents([]);
     setResult(null);
-    setActiveHistoryFile(null);
+    setActiveHistoryId(null);
     setError(null);
     setElapsedSeconds(0);
     window.setTimeout(() => textareaRef.current?.focus(), 0);
@@ -257,9 +293,25 @@ export default function App() {
 
     if (topicOverride) setTopic(topicOverride);
 
+    if (config && !activeProviderReady) {
+      setError(`Add your ${activeProvider.toUpperCase()} API key in Settings to start researching.`);
+      setSettingsOpen(true);
+      return;
+    }
+    if (
+      config &&
+      activeSearchProvider === "tavily" &&
+      !userSettings.tavily_api_key &&
+      !config.has_tavily_api_key
+    ) {
+      setError("Add your TAVILY_API_KEY in Settings (or switch Search Engine to DuckDuckGo).");
+      setSettingsOpen(true);
+      return;
+    }
+
     setError(null);
     setResult(null);
-    setActiveHistoryFile(null);
+    setActiveHistoryId(null);
     setEvents([]);
     setElapsedSeconds(0);
     setActiveTopic(targetTopic);
@@ -289,10 +341,18 @@ export default function App() {
             setResult(res);
             setIsRunning(false);
             setElapsedSeconds(Math.round(res.metrics.elapsed_seconds));
-            if (res.files?.md_filename) {
-              setActiveHistoryFile(res.files.md_filename);
-            }
-            refreshHistory();
+            const entryId =
+              typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+                ? crypto.randomUUID()
+                : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+            const entry: HistoryItem = {
+              id: entryId,
+              topic: res.topic || targetTopic,
+              timestamp: new Date().toISOString(),
+              result: res,
+            };
+            setHistory((prev) => saveHistory([entry, ...prev]));
+            setActiveHistoryId(entryId);
           },
           onError: (msg) => {
             setError(msg);
@@ -310,50 +370,30 @@ export default function App() {
     }
   };
 
-  const handleSelectHistory = async (item: HistoryItem) => {
-    if (!item.filename || !item.available || isRunning) return;
+  const handleSelectHistory = (item: HistoryItem) => {
+    if (isRunning) return;
     setError(null);
     setEvents([]);
     setActiveTopic("");
-    try {
-      const loaded = await fetchHistoryReport(item.filename);
-      setActiveHistoryFile(item.filename);
-      setTopic(item.topic);
-      setResult({
-        topic: item.topic,
-        report: loaded.content,
-        plan: null,
-        report_sections: [],
-        key_findings: [],
-        sources: [],
-        metrics: {
-          total_sources: item.metadata?.sources ?? 0,
-          high_credibility: 0,
-          medium_credibility: 0,
-          low_credibility: 0,
-          findings_count: item.metadata?.findings ?? 0,
-          sections_count: item.metadata?.sections ?? 0,
-          elapsed_seconds: item.metadata?.elapsed_seconds ?? 0,
-          llm_calls: 0,
-          total_input_tokens: 0,
-          total_output_tokens: 0,
-          total_tokens: item.metadata?.total_tokens ?? 0,
-        },
-        files: {
-          md_filename: loaded.filename,
-        },
-      });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load saved report.");
+    setActiveHistoryId(item.id);
+    setTopic(item.topic);
+    setResult(item.result);
+  };
+
+  const handleDeleteHistory = (id: string) => {
+    setHistory((prev) => saveHistory(prev.filter((item) => item.id !== id)));
+    if (activeHistoryId === id) {
+      setActiveHistoryId(null);
     }
   };
 
-  const handleClearHistory = async () => {
+  const handleClearHistory = () => {
+    setHistory([]);
+    setActiveHistoryId(null);
     try {
-      await clearHistory();
-      setHistory([]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to clear history.");
+      localStorage.removeItem(HISTORY_KEY);
+    } catch {
+      // Ignore
     }
   };
 
@@ -404,9 +444,10 @@ export default function App() {
           open={sidebarOpen}
           onCloseMobile={() => setSidebarOpen(false)}
           history={history}
-          activeFilename={activeHistoryFile}
+          activeId={activeHistoryId}
           onNewResearch={handleNewResearch}
           onSelectHistory={handleSelectHistory}
+          onDeleteHistory={handleDeleteHistory}
           onClearHistory={handleClearHistory}
           onOpenSettings={() => setSettingsOpen(true)}
         />
@@ -525,19 +566,28 @@ export default function App() {
                     </button>
 
                     <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                      {(userSettings.model_name || config?.model_name) && (
-                        <button
-                          type="button"
-                          onClick={() => setSettingsOpen(true)}
-                          className="inline-flex items-center gap-1.5 rounded px-2 py-1 hover:bg-surface hover:text-text transition-colors cursor-pointer"
-                        >
-                          <Cpu className="h-4 w-4" />
-                          <span className="max-w-[220px] truncate text-[13.5px] font-medium">
-                            {formatModelLabel(userSettings.model_name || config?.model_name || "")}
-                          </span>
-                          <ChevronDown className="h-3.5 w-3.5 opacity-70" />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => setSettingsOpen(true)}
+                        className="inline-flex items-center gap-1.5 rounded px-2 py-1 hover:bg-surface hover:text-text transition-colors cursor-pointer"
+                        title={
+                          config && !activeProviderReady
+                            ? "Add API key in Settings"
+                            : "Change model or API keys"
+                        }
+                      >
+                        <Cpu className="h-4 w-4" />
+                        <span className="max-w-[220px] truncate text-[13.5px] font-medium">
+                          {formatModelLabel(activeModelId)}
+                        </span>
+                        {config && !activeProviderReady && (
+                          <span
+                            className="h-1.5 w-1.5 rounded-full bg-[#e67e22]"
+                            aria-label="API key needed"
+                          />
+                        )}
+                        <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+                      </button>
                       <EffortSelector
                         value={activeEffort}
                         onChange={handleEffortChange}

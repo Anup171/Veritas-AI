@@ -9,10 +9,11 @@ import json
 import logging
 import os
 from pathlib import Path
+import tempfile
 import traceback
 from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -24,13 +25,11 @@ from src.graph import create_research_graph
 from src.state import ResearchState
 from src.utils.cache import ResearchCache
 from src.utils.exports import ReportExporter
-from src.utils.history import ResearchHistory
 from src.utils.web_utils import refresh_search_tools
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-OUTPUTS_DIR = Path("outputs")
 FRONTEND_DIST_DIR = Path("frontend/dist")
 
 app = FastAPI(title="VeritasAI API", version="1.0.0")
@@ -56,24 +55,6 @@ app.add_middleware(
 
 # Serialize runs because progress_callback and config are process-level singletons.
 _research_lock = asyncio.Lock()
-
-
-class ConfigUpdateRequest(BaseModel):
-    model_provider: Optional[Literal["anthropic", "openai", "gemini", "groq"]] = None
-    model_name: Optional[str] = Field(default=None, min_length=1, max_length=200)
-    summarization_model: Optional[str] = Field(default=None, min_length=1, max_length=200)
-    reasoning_effort: Optional[Literal["low", "medium", "high", "xhigh"]] = None
-    search_provider: Optional[Literal["duckduckgo", "tavily"]] = None
-    max_search_queries: Optional[int] = Field(default=None, ge=1, le=10)
-    max_search_results_per_query: Optional[int] = Field(default=None, ge=1, le=15)
-    min_credibility_score: Optional[int] = Field(default=None, ge=0, le=100)
-    max_report_sections: Optional[int] = Field(default=None, ge=1, le=15)
-    citation_style: Optional[Literal["apa", "mla", "chicago", "ieee"]] = None
-    anthropic_api_key: Optional[str] = None
-    google_api_key: Optional[str] = None
-    openai_api_key: Optional[str] = None
-    groq_api_key: Optional[str] = None
-    tavily_api_key: Optional[str] = None
 
 
 class ResearchRequest(BaseModel):
@@ -132,30 +113,10 @@ def _safe_config_snapshot() -> Dict[str, Any]:
     }
 
 
-def _resolve_output_path(filename: str) -> Path:
-    OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
-    outputs_root = OUTPUTS_DIR.resolve()
-    candidate = (outputs_root / Path(filename).name).resolve()
-    if candidate.parent != outputs_root:
-        raise HTTPException(status_code=400, detail="Invalid file path")
-    return candidate
-
-
-def _save_report_markdown(topic: str, report: str) -> str:
-    OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    safe = "".join(c if c.isalnum() or c in (" ", "-", "_") else "_" for c in topic)
-    safe = (safe[:36].strip() or "research_report").replace(" ", "_")
-    filename = f"{safe}_{timestamp}.md"
-    (OUTPUTS_DIR / filename).write_text(report, encoding="utf-8")
-    return filename
-
-
 def _build_completion_payload(
     topic: str,
     final_state: Dict[str, Any],
     elapsed_seconds: float,
-    md_filename: str,
     from_cache: bool = False,
 ) -> Dict[str, Any]:
     search_results = [_serialize(r) for r in final_state.get("search_results", [])]
@@ -209,7 +170,6 @@ def _build_completion_payload(
             "total_output_tokens": total_out,
             "total_tokens": total_in + total_out,
         },
-        "files": {"md_filename": md_filename},
     }
 
 
@@ -232,52 +192,6 @@ async def get_config() -> Dict[str, Any]:
     return _safe_config_snapshot()
 
 
-@app.post("/api/config")
-async def update_config(payload: ConfigUpdateRequest) -> Dict[str, Any]:
-    if _research_lock.locked():
-        raise HTTPException(
-            status_code=409,
-            detail="Cannot update configuration while a research run is in progress.",
-        )
-    secret_fields = {"anthropic_api_key", "google_api_key", "openai_api_key", "groq_api_key", "tavily_api_key"}
-    for field_name, value in payload.model_dump(exclude_none=True).items():
-        if field_name in secret_fields and isinstance(value, str) and not value.strip():
-            continue
-        setattr(config, field_name, value.strip() if isinstance(value, str) else value)
-    refresh_search_tools()
-    return _safe_config_snapshot()
-
-
-@app.get("/api/history")
-async def get_history(limit: int = Query(default=25, ge=1, le=100)) -> Dict[str, Any]:
-    items = []
-    for entry in ResearchHistory().get_recent(limit=limit):
-        output_file = entry.get("output_file")
-        filename = Path(output_file).name if output_file else None
-        items.append({
-            "topic": entry.get("topic", "Untitled"),
-            "timestamp": entry.get("timestamp"),
-            "filename": filename,
-            "available": bool(filename and (OUTPUTS_DIR / filename).exists()),
-            "metadata": entry.get("metadata", {}),
-        })
-    return {"items": items}
-
-
-@app.get("/api/history/report")
-async def get_history_report(file: str = Query(..., min_length=1)) -> Dict[str, Any]:
-    target = _resolve_output_path(file)
-    if not target.exists():
-        raise HTTPException(status_code=404, detail="Saved report file not found.")
-    return {"filename": target.name, "content": target.read_text(encoding="utf-8")}
-
-
-@app.delete("/api/history")
-async def clear_history() -> Dict[str, str]:
-    ResearchHistory().clear_history()
-    return {"status": "cleared"}
-
-
 @app.post("/api/export")
 async def export_on_demand(payload: ExportRequest) -> Response:
     fmt = "markdown" if payload.format in ("markdown", "md") else payload.format
@@ -292,15 +206,10 @@ async def export_on_demand(payload: ExportRequest) -> Response:
         )
 
     exporter = ReportExporter()
-    tmp_dir = OUTPUTS_DIR / ".tmp_exports"
-    tmp_dir.mkdir(parents=True, exist_ok=True)
-    tmp_base = tmp_dir / f"{safe_title}_{datetime.now().strftime('%H%M%S%f')}"
-    generated = exporter.export(payload.content, tmp_base, format=fmt)
-    try:
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_base = Path(tmp_dir) / f"{safe_title}_{datetime.now().strftime('%H%M%S%f')}"
+        generated = exporter.export(payload.content, tmp_base, format=fmt)
         rendered = generated.read_text(encoding="utf-8")
-    finally:
-        with suppress(OSError):
-            generated.unlink()
 
     ext = "html" if fmt == "html" else "txt"
     mime = "text/html; charset=utf-8" if fmt == "html" else "text/plain; charset=utf-8"
@@ -405,10 +314,9 @@ async def stream_research(http_request: Request, request: ResearchRequest) -> St
                             "progress_pct": 100,
                             "timestamp": datetime.now().isoformat(),
                         })
-                        md_file = _save_report_markdown(topic, cached["final_report"])
                         elapsed = (datetime.now() - started_at).total_seconds()
                         yield _sse_event(
-                            _build_completion_payload(topic, cached, elapsed, md_file, from_cache=True)
+                            _build_completion_payload(topic, cached, elapsed, from_cache=True)
                         )
                         return
 
@@ -468,26 +376,12 @@ async def stream_research(http_request: Request, request: ResearchRequest) -> St
                 if request.use_cache:
                     cache.set(cache_key, _serialize(final_state))
 
-                md_file = _save_report_markdown(topic, report)
                 elapsed = (datetime.now() - started_at).total_seconds()
                 unique_urls = {
                     getattr(r, "url", None) if not isinstance(r, dict) else r.get("url")
                     for r in final_state.get("search_results", [])
                 }
                 unique_urls.discard(None)
-
-                ResearchHistory().add_research(
-                    topic=topic,
-                    output_file=OUTPUTS_DIR / md_file,
-                    metadata={
-                        "sources": len(unique_urls),
-                        "sections": len(final_state.get("report_sections", [])),
-                        "findings": len(final_state.get("key_findings", [])),
-                        "elapsed_seconds": round(elapsed, 1),
-                        "total_tokens": int(final_state.get("total_input_tokens", 0) or 0)
-                        + int(final_state.get("total_output_tokens", 0) or 0),
-                    },
-                )
 
                 yield _sse_event({
                     "type": "progress",
@@ -497,7 +391,7 @@ async def stream_research(http_request: Request, request: ResearchRequest) -> St
                     "progress_pct": 100,
                     "timestamp": datetime.now().isoformat(),
                 })
-                yield _sse_event(_build_completion_payload(topic, final_state, elapsed, md_file))
+                yield _sse_event(_build_completion_payload(topic, final_state, elapsed))
             except Exception as exc:
                 logger.error("Research stream error: %s\n%s", exc, traceback.format_exc())
                 yield _sse_event({"type": "error", "message": str(exc)})

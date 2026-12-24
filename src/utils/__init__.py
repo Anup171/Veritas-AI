@@ -4,7 +4,6 @@ from src.utils.cache import ResearchCache
 from src.utils.citations import CitationFormatter
 from src.utils.credibility import CredibilityScorer
 from src.utils.exports import ReportExporter
-from src.utils.history import ResearchHistory
 from src.utils.web_utils import (
     ContentExtractor,
     WebSearchTool,
@@ -25,5 +24,4 @@ __all__ = [
     "ReportExporter",
     "CredibilityScorer",
     "CitationFormatter",
-    "ResearchHistory",
 ]

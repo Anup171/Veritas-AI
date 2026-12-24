@@ -18,9 +18,10 @@ interface SidebarProps {
   open: boolean;
   onCloseMobile: () => void;
   history: HistoryItem[];
-  activeFilename: string | null;
+  activeId: string | null;
   onNewResearch: () => void;
   onSelectHistory: (item: HistoryItem) => void;
+  onDeleteHistory: (id: string) => void;
   onClearHistory: () => void;
   onOpenSettings: () => void;
 }
@@ -42,9 +43,10 @@ export function Sidebar({
   open,
   onCloseMobile,
   history,
-  activeFilename,
+  activeId,
   onNewResearch,
   onSelectHistory,
+  onDeleteHistory,
   onClearHistory,
   onOpenSettings,
 }: SidebarProps) {
@@ -155,28 +157,28 @@ export function Sidebar({
                   {history.length === 0 ? "No sessions yet" : "No matching sessions"}
                 </div>
               ) : (
-                filtered.map((item, idx) => {
-                  const isActive = Boolean(
-                    activeFilename && item.filename === activeFilename
-                  );
+                filtered.map((item) => {
+                  const isActive = Boolean(activeId && item.id === activeId);
+                  const sources = item.result.metrics?.total_sources;
+                  const elapsed = item.result.metrics?.elapsed_seconds;
                   return (
-                    <button
-                      key={`${item.timestamp}-${idx}`}
-                      type="button"
-                      disabled={!item.available}
-                      onClick={() => {
-                        onSelectHistory(item);
-                        onCloseMobile();
-                      }}
+                    <div
+                      key={item.id}
                       className={cn(
-                        "w-full rounded-md px-2.5 py-2 text-left transition-colors cursor-pointer",
+                        "group relative flex items-start rounded-md transition-colors",
                         isActive
                           ? "bg-surface text-text"
-                          : "hover:bg-surface/60 text-subtext hover:text-text",
-                        !item.available && "opacity-40 cursor-not-allowed"
+                          : "hover:bg-surface/60 text-subtext hover:text-text"
                       )}
                     >
-                      <div className="flex items-start gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectHistory(item);
+                          onCloseMobile();
+                        }}
+                        className="flex min-w-0 flex-1 items-start gap-2 px-2.5 py-2 pr-7 text-left cursor-pointer"
+                      >
                         <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-70" />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[14px] font-medium leading-snug text-text">
@@ -187,18 +189,30 @@ export function Sidebar({
                               <Clock className="h-3 w-3" />
                               {formatShortDate(item.timestamp)}
                             </span>
-                            {typeof item.metadata?.sources === "number" && (
-                              <span>{item.metadata.sources} src</span>
+                            {typeof sources === "number" && sources > 0 && (
+                              <span>{sources} src</span>
                             )}
-                            {typeof item.metadata?.elapsed_seconds === "number" && (
+                            {typeof elapsed === "number" && elapsed > 0 && (
                               <span className="font-mono">
-                                {Math.round(item.metadata.elapsed_seconds)}s
+                                {Math.round(elapsed)}s
                               </span>
                             )}
                           </div>
                         </div>
-                      </div>
-                    </button>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteHistory(item.id);
+                        }}
+                        aria-label={`Delete ${item.topic}`}
+                        title="Remove session"
+                        className="absolute right-1.5 top-2 rounded p-1 text-muted opacity-0 group-hover:opacity-100 hover:bg-background hover:text-[var(--accent-red)] transition-opacity cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   );
                 })
               )}

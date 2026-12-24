@@ -1,6 +1,5 @@
 import type {
   AppConfig,
-  HistoryItem,
   ProgressEvent,
   ResearchResult,
   ResearchRunParams,
@@ -25,27 +24,6 @@ async function parseErrorMessage(response: Response): Promise<string> {
 
 export async function fetchConfig(): Promise<AppConfig> {
   const res = await fetch(apiUrl("/api/config"));
-  if (!res.ok) throw new Error(await parseErrorMessage(res));
-  return res.json();
-}
-
-export async function fetchHistory(limit = 30): Promise<HistoryItem[]> {
-  const res = await fetch(apiUrl(`/api/history?limit=${limit}`));
-  if (!res.ok) throw new Error(await parseErrorMessage(res));
-  const data = await res.json();
-  return data.items ?? [];
-}
-
-export async function clearHistory(): Promise<void> {
-  const res = await fetch(apiUrl("/api/history"), { method: "DELETE" });
-  if (!res.ok) throw new Error(await parseErrorMessage(res));
-}
-
-export async function fetchHistoryReport(filename: string): Promise<{
-  filename: string;
-  content: string;
-}> {
-  const res = await fetch(apiUrl(`/api/history/report?file=${encodeURIComponent(filename)}`));
   if (!res.ok) throw new Error(await parseErrorMessage(res));
   return res.json();
 }
