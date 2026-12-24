@@ -16,29 +16,29 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = "default", size = "default", ...props }, ref) => {
     const variants: Record<NonNullable<ButtonProps["variant"]>, string> = {
       default:
-        "border border-primary bg-primary text-background font-semibold hover:bg-[color-mix(in_oklab,var(--primary)_88%,var(--text))] hover:border-[color-mix(in_oklab,var(--primary)_88%,var(--text))]",
+        "border border-primary bg-primary text-white font-medium hover:opacity-90",
       secondary:
-        "border border-border bg-surface text-text font-semibold hover:bg-panel",
+        "border border-border bg-surface text-text font-medium hover:bg-surface-bright",
       outline:
-        "border border-border bg-background text-text font-semibold hover:bg-surface",
+        "border border-border bg-transparent text-text font-medium hover:bg-surface",
       ghost:
         "text-subtext font-medium hover:text-text hover:bg-surface",
       destructive:
-        "border border-[var(--accent-red)] bg-[var(--accent-red)] text-white font-semibold hover:opacity-90",
+        "border border-[var(--accent-red)] bg-[var(--accent-red)] text-white font-medium hover:opacity-90",
     };
 
     const sizes: Record<NonNullable<ButtonProps["size"]>, string> = {
-      default: "h-9 rounded-lg px-4 py-2 text-sm",
-      sm: "h-8 rounded-md px-3 text-xs",
-      lg: "h-10 rounded-lg px-5 text-sm",
-      icon: "h-8 w-8 rounded-md",
+      default: "h-8 rounded-md px-3.5 text-[13px]",
+      sm: "h-7 rounded-md px-2.5 text-xs",
+      lg: "h-9 rounded-md px-4 text-sm",
+      icon: "h-7 w-7 rounded-md",
     };
 
     return (
       <button
         ref={ref}
         className={cn(
-          "inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors outline-none focus-visible:border-text disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer",
+          "inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors outline-none focus-visible:border-text disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer",
           variants[variant],
           sizes[size],
           className
@@ -57,7 +57,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-[10px] border border-border-variant bg-background text-text",
+        "rounded-xl border border-border bg-panel text-text",
         className
       )}
       {...props}
@@ -73,21 +73,21 @@ export function Badge({
   variant?: "default" | "secondary" | "outline" | "success" | "warning" | "danger";
 }) {
   const styles = {
-    default: "bg-primary text-background border-primary",
+    default: "bg-primary text-white border-primary",
     secondary: "bg-surface text-text border-border-variant",
-    outline: "bg-background text-subtext border-border",
+    outline: "bg-transparent text-subtext border-border",
     success:
-      "bg-[var(--accent-green-subtle)] text-[var(--accent-green)] border-[color-mix(in_srgb,var(--accent-green)_30%,transparent)]",
+      "bg-[var(--accent-green-subtle)] text-[var(--accent-green)] border-[color-mix(in_srgb,var(--accent-green)_28%,transparent)]",
     warning:
-      "bg-[var(--accent-amber-subtle)] text-[var(--accent-amber)] border-[color-mix(in_srgb,var(--accent-amber)_30%,transparent)]",
+      "bg-[var(--accent-amber-subtle)] text-[var(--accent-amber)] border-[color-mix(in_srgb,var(--accent-amber)_28%,transparent)]",
     danger:
-      "bg-[var(--accent-red-subtle)] text-[var(--accent-red)] border-[color-mix(in_srgb,var(--accent-red)_30%,transparent)]",
+      "bg-[var(--accent-red-subtle)] text-[var(--accent-red)] border-[color-mix(in_srgb,var(--accent-red)_28%,transparent)]",
   };
 
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold tabular-nums",
+        "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium tabular-nums",
         styles[variant],
         className
       )}
@@ -103,7 +103,7 @@ export const Input = React.forwardRef<
   <input
     ref={ref}
     className={cn(
-      "flex h-9 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-text transition-colors outline-none placeholder:text-muted focus:border-text disabled:cursor-not-allowed disabled:opacity-50",
+      "flex h-9 w-full rounded-md border border-border bg-background px-3 py-1.5 text-[13px] text-text transition-colors outline-none placeholder:text-muted focus:border-text disabled:cursor-not-allowed disabled:opacity-50",
       className
     )}
     {...props}
@@ -118,7 +118,7 @@ export const Textarea = React.forwardRef<
   <textarea
     ref={ref}
     className={cn(
-      "flex w-full rounded-md border border-border bg-background px-3.5 py-2.5 text-[15px] leading-relaxed text-text transition-colors outline-none placeholder:text-muted focus:border-text disabled:cursor-not-allowed disabled:opacity-50",
+      "flex w-full rounded-md border border-border bg-background px-3 py-2 text-[13.5px] leading-relaxed text-text transition-colors outline-none placeholder:text-muted focus:border-text disabled:cursor-not-allowed disabled:opacity-50",
       className
     )}
     {...props}
@@ -133,7 +133,7 @@ export function Label({
   return (
     <label
       className={cn(
-        "text-xs font-semibold leading-none text-text",
+        "text-xs font-medium leading-none text-text",
         className
       )}
       {...props}
@@ -148,7 +148,7 @@ export function Select({
   return (
     <select
       className={cn(
-        "flex h-9 w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-text transition-colors outline-none focus:border-text disabled:cursor-not-allowed disabled:opacity-50",
+        "flex h-9 w-full rounded-md border border-border bg-background px-3 py-1.5 text-[13px] text-text transition-colors outline-none focus:border-text disabled:cursor-not-allowed disabled:opacity-50",
         className
       )}
       {...props}
@@ -182,7 +182,7 @@ export function Switch({
     >
       <span
         className={cn(
-          "pointer-events-none block h-4 w-4 rounded-full bg-background transition-transform",
+          "pointer-events-none block h-4 w-4 rounded-full bg-white transition-transform",
           checked ? "translate-x-4" : "translate-x-0.5"
         )}
       />
@@ -217,13 +217,13 @@ export function Dialog({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
       <div
-        className="fixed inset-0 bg-text/70"
+        className="fixed inset-0 bg-black/65"
         onClick={onClose}
       />
-      <div className="relative z-10 w-full max-w-lg max-h-[88vh] overflow-y-auto rounded-[10px] border border-border bg-background p-6 text-text shadow-[0_12px_32px_rgba(0,0,0,0.18)]">
+      <div className="relative z-10 w-full max-w-lg max-h-[88vh] overflow-y-auto rounded-xl border border-border bg-panel p-6 text-text shadow-[0_16px_40px_rgba(0,0,0,0.35)]">
         <div className="flex items-start justify-between gap-4 pb-4 border-b border-border-variant">
           <div>
-            <h2 className="text-base font-semibold tracking-tight">
+            <h2 className="text-[15px] font-semibold tracking-tight">
               {title}
             </h2>
             {description && (
@@ -236,7 +236,7 @@ export function Dialog({
             type="button"
             variant="ghost"
             size="icon"
-            className="h-8 w-8 shrink-0"
+            className="h-7 w-7 shrink-0"
             onClick={onClose}
             aria-label="Close dialog"
           >

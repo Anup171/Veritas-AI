@@ -4,55 +4,51 @@
 
 :root {
   --base: #ffffff;
-  --canvas: #faf8f4;
-  --panel: #f3f0ea;
-  --surface: #faf7f2;
-  --surface-bright: #fdfbfb;
-  --highlight: #fdf3f1;
-  --text: #1d1b1a;
-  --subtext: #737373;
-  --muted: #a1a1a1;
+  --canvas: #f7f7f8;
+  --panel: #f0f0f2;
+  --surface: #f4f4f5;
+  --surface-bright: #fafafa;
+  --highlight: #fdf3f4;
+  --text: #171717;
+  --subtext: #6b6b70;
+  --muted: #9a9aa0;
   --primary: #9a2036;
   --primary-subtle: #f7e9ec;
-  --secondary: #4a90e2;
-  --error: #e2a100;
-  --border: #d4d4d4;
-  --border-variant: #e5e5e5;
-  --accent-red: #d94654;
-  --accent-green: #5eb64c;
-  --accent-amber: #da9100;
-  --accent-red-subtle: #fbe3e5;
-  --accent-green-subtle: #e7f4e5;
-  --accent-amber-subtle: #fff3e1;
-  --dots-muted: #e3ded5;
-  --dots-strong: #bdb6a8;
+  --secondary: #3b82f6;
+  --error: #d97706;
+  --border: #e2e2e6;
+  --border-variant: #ebebef;
+  --accent-red: #dc2626;
+  --accent-green: #16a34a;
+  --accent-amber: #d97706;
+  --accent-red-subtle: #fef2f2;
+  --accent-green-subtle: #f0fdf4;
+  --accent-amber-subtle: #fffbeb;
   --radius: 0.5rem;
 }
 
 .dark {
-  --base: #0e0c0c;
-  --canvas: #141110;
-  --panel: #221f1e;
-  --surface: #1d1b1a;
-  --surface-bright: #130f0f;
-  --highlight: #393433;
-  --text: #e6e1e0;
-  --subtext: #a68e8b;
-  --muted: #737373;
-  --primary: #ffb3ad;
-  --primary-subtle: #33191b;
-  --secondary: #3e7fcf;
-  --error: #ffb951;
-  --border: #525252;
-  --border-variant: #404040;
-  --accent-red: #d94654;
-  --accent-green: #5eb64c;
-  --accent-amber: #e67e22;
-  --accent-red-subtle: #3b2325;
-  --accent-green-subtle: #233323;
-  --accent-amber-subtle: #382e22;
-  --dots-muted: #252525;
-  --dots-strong: #555555;
+  --base: #181818;
+  --canvas: #121212;
+  --panel: #1e1e1e;
+  --surface: #1f1f1f;
+  --surface-bright: #242424;
+  --highlight: #2a2a2a;
+  --text: #ececec;
+  --subtext: #8e8e93;
+  --muted: #6c6c70;
+  --primary: #9a2036;
+  --primary-subtle: #2b181b;
+  --secondary: #60a5fa;
+  --error: #f59e0b;
+  --border: #2c2c2e;
+  --border-variant: #232325;
+  --accent-red: #ef4444;
+  --accent-green: #4ade80;
+  --accent-amber: #fb923c;
+  --accent-red-subtle: #2c1618;
+  --accent-green-subtle: #14261a;
+  --accent-amber-subtle: #2a1d12;
 }
 
 @theme inline {
@@ -67,7 +63,7 @@
   --color-subtext: var(--subtext);
   --color-muted: var(--muted);
   --color-primary: var(--primary);
-  --color-primary-foreground: var(--base);
+  --color-primary-foreground: #ffffff;
   --color-primary-subtle: var(--primary-subtle);
   --color-secondary: var(--surface);
   --color-secondary-foreground: var(--text);
@@ -80,8 +76,7 @@
   --color-border-variant: var(--border-variant);
   --color-input: var(--border);
   --color-ring: var(--text);
-  --color-dots-muted: var(--dots-muted);
-  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-serif: ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 }
@@ -95,23 +90,15 @@ body {
   background-color: var(--base);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 15px;
+  font-size: 14px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-.bg-dots {
-  --dot-color: var(--dots-muted);
-  --dot-size: 1px;
-  --dot-gap: 32px;
-  background-image: radial-gradient(circle, var(--dot-color) var(--dot-size), transparent var(--dot-size));
-  background-size: var(--dot-gap) var(--dot-gap);
-}
-
-/* Quiet scrollbars matching openresearch.sh */
+/* Quiet scrollbars matching OpenResearch desktop */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
@@ -125,7 +112,7 @@ body {
   border-radius: 6px;
 }
 
-/* OpenResearch editorial report typography */
+/* Editorial report typography */
 .prose-research {
   color: var(--text);
   font-family: var(--font-sans);
@@ -137,7 +124,7 @@ body {
 
 .prose-research h1 {
   font-family: var(--font-sans);
-  font-size: 1.875rem;
+  font-size: 1.85rem;
   font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1.2;
@@ -149,7 +136,7 @@ body {
 
 .prose-research h2 {
   font-family: var(--font-sans);
-  font-size: 1.35rem;
+  font-size: 1.32rem;
   font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1.3;
