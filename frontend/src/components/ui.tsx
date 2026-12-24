@@ -195,12 +195,14 @@ export function Dialog({
   onClose,
   title,
   description,
+  className,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   description?: string;
+  className?: string;
   children: React.ReactNode;
 }) {
   React.useEffect(() => {
@@ -215,19 +217,24 @@ export function Dialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
       <div
         className="fixed inset-0 bg-black/65"
         onClick={onClose}
       />
-      <div className="relative z-10 w-full max-w-lg max-h-[88vh] overflow-y-auto rounded-xl border border-border bg-panel p-6 text-text shadow-[0_16px_40px_rgba(0,0,0,0.35)]">
+      <div
+        className={cn(
+          "relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-border bg-panel p-6 text-text shadow-[0_16px_40px_rgba(0,0,0,0.35)]",
+          className
+        )}
+      >
         <div className="flex items-start justify-between gap-4 pb-4 border-b border-border-variant">
           <div>
-            <h2 className="text-[15px] font-semibold tracking-tight">
+            <h2 className="text-base font-semibold tracking-tight">
               {title}
             </h2>
             {description && (
-              <p className="mt-1 text-xs leading-relaxed text-subtext">
+              <p className="mt-1 text-[13px] leading-relaxed text-subtext">
                 {description}
               </p>
             )}
@@ -236,7 +243,7 @@ export function Dialog({
             type="button"
             variant="ghost"
             size="icon"
-            className="h-7 w-7 shrink-0"
+            className="h-8 w-8 shrink-0"
             onClick={onClose}
             aria-label="Close dialog"
           >

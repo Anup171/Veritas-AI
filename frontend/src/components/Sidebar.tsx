@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { Button, cn } from "@/components/ui";
-import type { AppConfig, HistoryItem } from "@/types/research";
+import type { HistoryItem } from "@/types/research";
 
 interface SidebarProps {
   open: boolean;
@@ -23,7 +23,6 @@ interface SidebarProps {
   onSelectHistory: (item: HistoryItem) => void;
   onClearHistory: () => void;
   onOpenSettings: () => void;
-  config: AppConfig | null;
 }
 
 function formatShortDate(iso?: string): string {
@@ -48,7 +47,6 @@ export function Sidebar({
   onSelectHistory,
   onClearHistory,
   onOpenSettings,
-  config,
 }: SidebarProps) {
   const [filterOpen, setFilterOpen] = React.useState(false);
   const [filter, setFilter] = React.useState("");
@@ -213,11 +211,9 @@ export function Sidebar({
           <button
             type="button"
             onClick={onOpenSettings}
-            className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-[13px] text-subtext hover:bg-surface hover:text-text transition-colors cursor-pointer"
+            className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-[13.5px] text-subtext hover:bg-surface hover:text-text transition-colors cursor-pointer"
           >
-            <span className="truncate font-medium">
-              {config ? `${config.model_provider} · Settings` : "Settings"}
-            </span>
+            <span className="font-medium">Settings</span>
             <Settings className="h-4 w-4 shrink-0" />
           </button>
         </div>
