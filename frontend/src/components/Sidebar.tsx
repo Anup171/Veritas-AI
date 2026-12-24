@@ -69,7 +69,7 @@ export function Sidebar({
 
       <aside className="fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col border-r border-border-variant bg-canvas lg:static lg:z-auto">
         <div className="flex items-center justify-between px-3.5 pt-3.5 pb-2.5">
-          <span className="text-[13px] font-semibold text-text">Sessions</span>
+          <span className="text-[14px] font-semibold text-text">Sessions</span>
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -77,7 +77,7 @@ export function Sidebar({
                 onNewResearch();
                 onCloseMobile();
               }}
-              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[13px] font-medium text-subtext hover:bg-surface hover:text-text transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[13.5px] font-medium text-subtext hover:bg-surface hover:text-text transition-colors cursor-pointer"
             >
               <SquarePen className="h-3.5 w-3.5" />
               New
@@ -126,7 +126,7 @@ export function Sidebar({
           <button
             type="button"
             onClick={() => setSessionsExpanded((v) => !v)}
-            className="inline-flex items-center gap-1 text-xs font-medium text-subtext hover:text-text transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 text-[13px] font-medium text-subtext hover:text-text transition-colors cursor-pointer"
           >
             <span>Recent</span>
             {sessionsExpanded ? (
@@ -139,7 +139,7 @@ export function Sidebar({
             <button
               type="button"
               onClick={onClearHistory}
-              className="inline-flex items-center gap-1 text-xs text-muted hover:text-[var(--accent-red)] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 text-[13px] text-muted hover:text-[var(--accent-red)] transition-colors cursor-pointer"
               title="Clear sessions"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -151,7 +151,7 @@ export function Sidebar({
           {sessionsExpanded && (
             <>
               {filtered.length === 0 ? (
-                <div className="px-1.5 py-2 text-[13px] text-muted">
+                <div className="px-1.5 py-2 text-[13.5px] text-muted">
                   {history.length === 0 ? "No sessions yet" : "No matching sessions"}
                 </div>
               ) : (
@@ -179,10 +179,10 @@ export function Sidebar({
                       <div className="flex items-start gap-2">
                         <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-70" />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-[13.5px] font-medium leading-snug text-text">
+                          <p className="truncate text-[14px] font-medium leading-snug text-text">
                             {item.topic}
                           </p>
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted tabular-nums">
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[12.5px] text-muted tabular-nums">
                             <span className="inline-flex items-center gap-1">
                               <Clock className="h-3 w-3" />
                               {formatShortDate(item.timestamp)}

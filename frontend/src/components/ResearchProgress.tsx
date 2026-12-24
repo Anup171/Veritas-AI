@@ -82,18 +82,18 @@ export function ResearchProgress({
             <CheckCircle2 className="h-5 w-5 shrink-0 text-[var(--accent-green)]" />
           )}
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[15px] font-semibold text-text">{topic}</p>
-            <p className="truncate text-[13px] text-subtext">
+            <p className="truncate text-base font-semibold text-text">{topic}</p>
+            <p className="truncate text-sm text-subtext">
               {latestEvent?.message || "Initializing research workflow..."}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <Badge variant="outline" className="px-2.5 py-1 font-mono text-xs">
+          <Badge variant="outline" className="px-2.5 py-1 font-mono text-[13px]">
             {formatTime(elapsedSeconds)}
           </Badge>
-          <Badge variant="secondary" className="px-2.5 py-1 font-mono text-xs">
+          <Badge variant="secondary" className="px-2.5 py-1 font-mono text-[13px]">
             {pct}%
           </Badge>
           {isRunning && onStop && (
@@ -139,7 +139,7 @@ export function ResearchProgress({
             <div
               key={stage.id}
               className={cn(
-                "flex items-center gap-2 rounded-lg border px-3 py-2 text-[13px] transition-colors",
+                "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
                 isDone
                   ? "border-[color-mix(in_srgb,var(--accent-green)_30%,transparent)] bg-[var(--accent-green-subtle)] text-[var(--accent-green)] font-medium"
                   : isCurrent
@@ -167,7 +167,7 @@ export function ResearchProgress({
           className="max-h-72 overflow-y-auto px-5 py-4 space-y-3 bg-background"
         >
           {events.length === 0 ? (
-            <p className="py-2 text-[13px] text-subtext">
+            <p className="py-2 text-sm text-subtext">
               Preparing planner and search tools...
             </p>
           ) : (
@@ -187,14 +187,14 @@ export function ResearchProgress({
               return (
                 <div
                   key={`${ev.timestamp}-${index}`}
-                  className="flex items-start gap-3.5 text-[13px] border-l border-border-variant pl-3.5 py-0.5"
+                  className="flex items-start gap-3.5 text-sm border-l border-border-variant pl-3.5 py-0.5"
                 >
-                  <span className="shrink-0 font-mono text-xs text-subtext pt-0.5 tabular-nums">
+                  <span className="shrink-0 font-mono text-[13px] text-subtext pt-0.5 tabular-nums">
                     {time}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-subtext">
+                      <span className="font-mono text-[12.5px] font-semibold uppercase tracking-wider text-subtext">
                         {ev.stage}
                       </span>
                       <span className="font-medium text-text">
@@ -202,9 +202,9 @@ export function ResearchProgress({
                       </span>
                     </div>
                     {ev.details && (
-                      <p className="mt-1 flex min-w-0 items-start gap-1.5 text-[13px] leading-relaxed text-subtext break-words">
+                      <p className="mt-1 flex min-w-0 items-start gap-1.5 text-sm leading-relaxed text-subtext break-words">
                         {ev.stage === "extracting" && (
-                          <Globe className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <Globe className="mt-1 h-3.5 w-3.5 shrink-0" />
                         )}
                         <span className="min-w-0 break-words">{ev.details}</span>
                       </p>

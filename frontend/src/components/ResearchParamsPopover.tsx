@@ -88,7 +88,7 @@ function StepMeterRow({
 
   return (
     <div className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 hover:bg-surface/40 transition-colors">
-      <span className="w-[78px] shrink-0 text-[13px] text-text/90">{label}</span>
+      <span className="w-[82px] shrink-0 text-[13.5px] text-text/90">{label}</span>
       <div
         className="flex flex-1 items-center gap-[3px]"
         role="slider"
@@ -131,7 +131,7 @@ function StepMeterRow({
           );
         })}
       </div>
-      <span className="w-6 shrink-0 text-right font-mono text-[12.5px] font-medium tabular-nums text-text">
+      <span className="w-6 shrink-0 text-right font-mono text-[13px] font-medium tabular-nums text-text">
         {hoverVal ?? value}
       </span>
     </div>
@@ -216,14 +216,14 @@ export function ResearchParamsPopover({
           className="absolute bottom-full right-0 z-50 mb-2 w-[312px] sm:w-[332px] rounded-xl border border-border bg-panel p-2 shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
         >
           <div className="flex items-center justify-between px-2 py-1.5">
-            <span className="text-[12px] font-medium text-subtext">
+            <span className="text-[13px] font-medium text-subtext">
               Research Scope
             </span>
             {!isDefault && (
               <button
                 type="button"
                 onClick={onResetDefaults}
-                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-subtext hover:bg-surface hover:text-text transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[12.5px] font-medium text-subtext hover:bg-surface hover:text-text transition-colors cursor-pointer"
               >
                 <RotateCcw className="h-3 w-3" />
                 Reset
@@ -260,7 +260,7 @@ export function ResearchParamsPopover({
 
           {/* Source Trust Threshold */}
           <div className="mt-1 flex items-center justify-between gap-2 rounded-lg px-2 py-1.5">
-            <span className="text-[13px] text-text/90">Min Trust</span>
+            <span className="text-[13.5px] text-text/90">Min Trust</span>
             <div className="inline-flex items-center rounded-lg border border-border-variant bg-background p-0.5">
               {CREDIBILITY_TIERS.map((tier) => {
                 const selected = activeTier === tier.value;
@@ -270,7 +270,7 @@ export function ResearchParamsPopover({
                     type="button"
                     onClick={() => onMinCredibilityChange(tier.value)}
                     className={cn(
-                      "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] font-medium transition-colors cursor-pointer",
+                      "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[13px] font-medium transition-colors cursor-pointer",
                       selected
                         ? "bg-surface text-text"
                         : "text-subtext hover:text-text"
@@ -293,8 +293,8 @@ export function ResearchParamsPopover({
           {/* Cache Toggle */}
           <div className="mt-1.5 flex items-center justify-between border-t border-border-variant px-2 pt-2.5 pb-1">
             <div className="flex items-center gap-2">
-              <span className="text-[13px] text-text/90">7-Day Cache</span>
-              <span className="text-[11.5px] text-muted">Reuse matching</span>
+              <span className="text-[13.5px] text-text/90">7-Day Cache</span>
+              <span className="text-[12.5px] text-muted">Reuse matching</span>
             </div>
             <Switch
               id="cache-switch"

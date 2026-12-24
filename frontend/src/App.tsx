@@ -379,7 +379,7 @@ export default function App() {
           </button>
           <div className="flex items-center gap-2">
             <OpenResearchLogo className="h-5 w-5 shrink-0" />
-            <span className="text-[14px] font-semibold tracking-tight text-text">
+            <span className="text-[15px] font-semibold tracking-tight text-text">
               VeritasAI
             </span>
           </div>
@@ -572,7 +572,7 @@ export default function App() {
             <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-8 lg:px-12">
               <div className="mx-auto max-w-5xl space-y-5">
                 {error && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--accent-red)]/40 bg-[var(--accent-red-subtle)] px-4 py-3 text-[13px] text-[var(--accent-red)]">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--accent-red)]/40 bg-[var(--accent-red-subtle)] px-4 py-3 text-sm text-[var(--accent-red)]">
                     <div className="flex items-start gap-2.5">
                       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                       <div>
@@ -593,7 +593,7 @@ export default function App() {
 
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-medium uppercase tracking-wider text-subtext">
+                    <p className="text-[13px] font-medium uppercase tracking-wider text-subtext">
                       Research Session
                     </p>
                     <h1 className="text-2xl font-semibold tracking-[-0.025em] sm:text-3xl break-words text-text">

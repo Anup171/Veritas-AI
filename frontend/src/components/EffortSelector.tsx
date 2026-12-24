@@ -123,7 +123,7 @@ export function EffortSelector({
               : "top-full mt-1.5 left-0 w-full"
           )}
         >
-          <div className="px-2.5 py-1.5 text-[12px] font-medium text-subtext">
+          <div className="px-2.5 py-1.5 text-[13px] font-medium text-subtext">
             Effort
           </div>
           <div className="space-y-0.5">
@@ -140,7 +140,7 @@ export function EffortSelector({
                     setOpen(false);
                   }}
                   className={cn(
-                    "flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-[13.5px] transition-colors cursor-pointer",
+                    "flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-[14px] transition-colors cursor-pointer",
                     selected
                       ? "bg-surface text-text font-medium"
                       : "text-text/90 hover:bg-surface/70 hover:text-text"

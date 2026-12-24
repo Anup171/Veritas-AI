@@ -1,6 +1,14 @@
 import * as React from "react";
-import { Eye, EyeOff, FileCode2, RotateCcw } from "lucide-react";
-import { Button, Dialog, Input, Label, Select, cn } from "@/components/ui";
+import {
+  Check,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  FileCode2,
+  Globe,
+  RotateCcw,
+} from "lucide-react";
+import { Button, Dialog, Input, Label, cn } from "@/components/ui";
 import { EffortSelector } from "@/components/EffortSelector";
 import type {
   AppConfig,
@@ -71,6 +79,7 @@ function TavilyIcon({ className = "h-4 w-4" }: { className?: string }) {
 interface ModelPreset {
   id: string;
   label: string;
+  tag: string;
 }
 
 type CloudKeyField =
@@ -98,9 +107,9 @@ const PROVIDERS: ProviderMeta[] = [
     label: "Anthropic",
     icon: <AnthropicIcon className="h-4 w-4 shrink-0 text-[#D97757]" />,
     models: [
-      { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6" },
-      { id: "claude-opus-5-6", label: "Claude Opus 5.6" },
-      { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
+      { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", tag: "Balanced" },
+      { id: "claude-opus-5-6", label: "Claude Opus 5.6", tag: "Flagship" },
+      { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", tag: "Fast" },
     ],
     defaultFastModel: "claude-haiku-5-5",
     keyField: "anthropic_api_key",
@@ -113,9 +122,9 @@ const PROVIDERS: ProviderMeta[] = [
     label: "OpenAI",
     icon: <OpenAIIcon className="h-4 w-4 shrink-0" />,
     models: [
-      { id: "gpt-6.2-sol", label: "GPT-6.2 Sol" },
-      { id: "gpt-6.3-astra", label: "GPT-6.3 Astra" },
-      { id: "gpt-6-luna", label: "GPT-6 Luna" },
+      { id: "gpt-6.2-sol", label: "GPT-6.2 Sol", tag: "Balanced" },
+      { id: "gpt-6.3-astra", label: "GPT-6.3 Astra", tag: "Flagship" },
+      { id: "gpt-6-luna", label: "GPT-6 Luna", tag: "Fast" },
     ],
     defaultFastModel: "gpt-6-luna",
     keyField: "openai_api_key",
@@ -128,10 +137,10 @@ const PROVIDERS: ProviderMeta[] = [
     label: "Gemini",
     icon: <GeminiIcon className="h-4 w-4 shrink-0" />,
     models: [
-      { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash" },
-      { id: "gemini-3.6-flash", label: "Gemini 3.6 Flash" },
-      { id: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro" },
-      { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite" },
+      { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash", tag: "Balanced" },
+      { id: "gemini-3.6-flash", label: "Gemini 3.6 Flash", tag: "Next" },
+      { id: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro", tag: "Reasoning" },
+      { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite", tag: "Lite" },
     ],
     defaultFastModel: "gemini-3.5-flash-lite",
     keyField: "google_api_key",
@@ -144,8 +153,8 @@ const PROVIDERS: ProviderMeta[] = [
     label: "Groq",
     icon: <GroqIcon className="h-4 w-4 shrink-0" />,
     models: [
-      { id: "openai/gpt-oss-20b", label: "GPT-OSS 20B" },
-      { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B" },
+      { id: "openai/gpt-oss-20b", label: "GPT-OSS 20B", tag: "Fast" },
+      { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B", tag: "Large" },
     ],
     defaultFastModel: "openai/gpt-oss-20b",
     keyField: "groq_api_key",
@@ -153,6 +162,13 @@ const PROVIDERS: ProviderMeta[] = [
     keyPlaceholder: "gsk_...",
     hasKeyFlag: "has_groq_api_key",
   },
+];
+
+const CITATION_FORMATS: Array<{ id: CitationStyle; label: string }> = [
+  { id: "apa", label: "APA" },
+  { id: "mla", label: "MLA" },
+  { id: "chicago", label: "Chicago" },
+  { id: "ieee", label: "IEEE" },
 ];
 
 const MODEL_LABELS = new Map<string, string>(
@@ -165,56 +181,209 @@ export function formatModelLabel(modelId: string): string {
   return modelId.includes("/") ? modelId.split("/").slice(1).join("/") : modelId;
 }
 
-function ModelSelector({
+function ModelPicker({
   id,
   label,
+  providerIcon,
   value,
   presets,
   onChange,
 }: {
   id: string;
   label: string;
+  providerIcon: React.ReactNode;
   value: string;
   presets: ModelPreset[];
   onChange: (next: string) => void;
 }) {
-  const isPreset = presets.some((m) => m.id === value);
-  const [customMode, setCustomMode] = React.useState(!isPreset);
+  const [open, setOpen] = React.useState(false);
+  const [customMode, setCustomMode] = React.useState(() => !presets.some((m) => m.id === value));
+  const containerRef = React.useRef<HTMLDivElement | null>(null);
 
   React.useEffect(() => {
     setCustomMode(!presets.some((m) => m.id === value));
   }, [presets, value]);
 
+  React.useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  const activePreset = presets.find((m) => m.id === value);
+
   return (
-    <div className="space-y-1.5">
+    <div ref={containerRef} className="relative space-y-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <Select
+      <button
         id={id}
-        value={customMode ? "__custom__" : value}
-        onChange={(e) => {
-          if (e.target.value === "__custom__") {
-            setCustomMode(true);
-          } else {
-            setCustomMode(false);
-            onChange(e.target.value);
-          }
-        }}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className={cn(
+          "flex h-9.5 w-full items-center justify-between gap-2 rounded-md border bg-background px-3 text-sm text-text transition-colors cursor-pointer outline-none",
+          open ? "border-text" : "border-border hover:border-subtext/60"
+        )}
       >
-        {presets.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.label}
-          </option>
-        ))}
-        <option value="__custom__">Custom model ID...</option>
-      </Select>
+        <span className="flex min-w-0 items-center gap-2">
+          {providerIcon}
+          <span className="truncate font-medium">
+            {activePreset ? activePreset.label : customMode ? "Custom Model" : formatModelLabel(value)}
+          </span>
+        </span>
+        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-subtext opacity-70" />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label={label}
+          className="absolute left-0 top-full z-50 mt-1.5 w-full min-w-[210px] rounded-xl border border-border bg-panel p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
+        >
+          <div className="px-2.5 py-1 text-[12.5px] font-medium text-subtext">
+            {label}
+          </div>
+          <div className="space-y-0.5">
+            {presets.map((preset) => {
+              const selected = !customMode && preset.id === value;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  onClick={() => {
+                    setCustomMode(false);
+                    onChange(preset.id);
+                    setOpen(false);
+                  }}
+                  className={cn(
+                    "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[13.5px] transition-colors cursor-pointer",
+                    selected
+                      ? "bg-surface text-text font-medium"
+                      : "text-text/90 hover:bg-surface/70 hover:text-text"
+                  )}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="truncate">{preset.label}</span>
+                    <span className="rounded bg-background/80 px-1.5 py-0.5 text-[11.5px] text-subtext border border-border-variant">
+                      {preset.tag}
+                    </span>
+                  </span>
+                  {selected && <Check className="h-3.5 w-3.5 shrink-0 text-text" />}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => {
+                setCustomMode(true);
+                setOpen(false);
+              }}
+              className={cn(
+                "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[13px] transition-colors cursor-pointer",
+                customMode
+                  ? "bg-surface text-text font-medium"
+                  : "text-subtext hover:bg-surface/70 hover:text-text"
+              )}
+            >
+              <span>Custom model ID...</span>
+              {customMode && <Check className="h-3.5 w-3.5 shrink-0 text-text" />}
+            </button>
+          </div>
+        </div>
+      )}
+
       {customMode && (
         <Input
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="Enter custom model identifier"
+          placeholder="Enter exact API model ID"
           className="font-mono text-xs"
         />
       )}
+    </div>
+  );
+}
+
+function CredentialRow({
+  icon,
+  name,
+  envVar,
+  placeholder,
+  value,
+  serverConfigured,
+  visible,
+  onToggleVisible,
+  onChange,
+}: {
+  icon: React.ReactNode;
+  name: string;
+  envVar: string;
+  placeholder: string;
+  value: string;
+  serverConfigured: boolean;
+  visible: boolean;
+  onToggleVisible: () => void;
+  onChange: (next: string) => void;
+}) {
+  const statusLabel = value
+    ? "Saved"
+    : serverConfigured
+    ? "Server active"
+    : "Not set";
+  const statusColor = value || serverConfigured ? "#5eb64c" : "#737373";
+
+  return (
+    <div className="rounded-lg border border-border-variant bg-background p-2.5 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          {icon}
+          <span className="text-[13.5px] font-medium text-text">{name}</span>
+          <span className="font-mono text-[12px] text-muted">{envVar}</span>
+        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border-variant bg-panel px-2 py-0.5 text-[12px] font-medium text-subtext">
+          <span
+            className="h-1.5 w-1.5 rounded-full"
+            style={{ backgroundColor: statusColor }}
+          />
+          {statusLabel}
+        </span>
+      </div>
+      <div className="relative">
+        <Input
+          type={visible ? "text" : "password"}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={
+            serverConfigured
+              ? `${placeholder} (optional override)`
+              : `Paste ${envVar} (${placeholder})`
+          }
+          className="h-9 border-border-variant bg-panel pr-9 font-mono text-[13px]"
+        />
+        <button
+          type="button"
+          onClick={onToggleVisible}
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-subtext hover:text-text cursor-pointer"
+          aria-label={`Toggle ${name} key visibility`}
+        >
+          {visible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+        </button>
+      </div>
     </div>
   );
 }
@@ -361,80 +530,95 @@ export function SettingsModal({
       onClose={onClose}
       className="max-w-xl"
       title="Settings"
-      description="Stored locally in your browser (localStorage) and sent per request—never shared across users."
+      description="Saved in your browser (localStorage) and sent per request."
     >
-      <form onSubmit={handleSubmit} className="space-y-5">
-        {/* Top Cloud AI Providers */}
-        <div className="space-y-2">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Segmented Cloud Provider Bar */}
+        <div className="space-y-1.5">
           <Label>AI Provider</Label>
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-1 rounded-xl border border-border-variant bg-background p-1 sm:grid-cols-4">
             {PROVIDERS.map((prov) => {
               const selected = modelProvider === prov.id;
+              const ready = Boolean(apiKeys[prov.keyField] || serverConfig?.[prov.hasKeyFlag]);
               return (
                 <button
                   key={prov.id}
                   type="button"
                   onClick={() => handleProviderChange(prov.id)}
                   className={cn(
-                    "inline-flex h-9 items-center justify-center gap-2 rounded-md border px-3 text-[13px] font-medium transition-colors cursor-pointer",
+                    "relative inline-flex h-8.5 items-center justify-center gap-2 rounded-lg px-2.5 text-[13px] font-medium transition-colors cursor-pointer",
                     selected
-                      ? "border-text bg-surface text-text"
-                      : "border-border-variant bg-background text-subtext hover:border-border hover:text-text"
+                      ? "bg-surface text-text shadow-xs"
+                      : "text-subtext hover:text-text"
                   )}
                 >
                   {prov.icon}
                   <span>{prov.label}</span>
+                  {ready && (
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-[#5eb64c]"
+                      title={`${prov.label} key ready`}
+                    />
+                  )}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Model Selection */}
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <ModelSelector
+        {/* Custom Model Popovers */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <ModelPicker
             id="model-name"
             label="Primary Model"
+            providerIcon={activeProvider.icon}
             value={modelName}
             presets={activeProvider.models}
             onChange={setModelName}
           />
 
-          <ModelSelector
+          <ModelPicker
             id="sum-model"
-            label="Summarization Model"
+            label="Summarizer"
+            providerIcon={activeProvider.icon}
             value={summarizationModel}
             presets={activeProvider.models}
             onChange={setSummarizationModel}
           />
         </div>
 
-        {/* Search, Citation, Effort */}
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+        {/* Search & Effort Row */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="search-provider">Search Engine</Label>
-            <Select
-              id="search-provider"
-              value={searchProvider}
-              onChange={(e) => setSearchProvider(e.target.value as SearchProvider)}
-            >
-              <option value="duckduckgo">DuckDuckGo</option>
-              <option value="tavily">Tavily Search</option>
-            </Select>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="citation-style">Citation Format</Label>
-            <Select
-              id="citation-style"
-              value={citationStyle}
-              onChange={(e) => setCitationStyle(e.target.value as CitationStyle)}
-            >
-              <option value="apa">APA</option>
-              <option value="mla">MLA</option>
-              <option value="chicago">Chicago</option>
-              <option value="ieee">IEEE</option>
-            </Select>
+            <Label>Search Engine</Label>
+            <div className="grid grid-cols-2 gap-1 rounded-lg border border-border-variant bg-background p-0.5">
+              <button
+                type="button"
+                onClick={() => setSearchProvider("duckduckgo")}
+                className={cn(
+                  "inline-flex h-8 items-center justify-center gap-1.5 rounded-md text-[13px] font-medium transition-colors cursor-pointer",
+                  searchProvider === "duckduckgo"
+                    ? "bg-surface text-text"
+                    : "text-subtext hover:text-text"
+                )}
+              >
+                <Globe className="h-3.5 w-3.5 text-[#f59e0b]" />
+                <span>DuckDuckGo</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSearchProvider("tavily")}
+                className={cn(
+                  "inline-flex h-8 items-center justify-center gap-1.5 rounded-md text-[13px] font-medium transition-colors cursor-pointer",
+                  searchProvider === "tavily"
+                    ? "bg-surface text-text"
+                    : "text-subtext hover:text-text"
+                )}
+              >
+                <TavilyIcon className="h-3.5 w-3.5" />
+                <span>Tavily</span>
+              </button>
+            </div>
           </div>
 
           <div className="space-y-1.5">
@@ -443,20 +627,45 @@ export function SettingsModal({
               id="reasoning-effort"
               value={reasoningEffort}
               onChange={setReasoningEffort}
-              placement="bottom"
+              placement="top"
               variant="field"
             />
           </div>
         </div>
 
-        {/* Relevant .env Credentials Only */}
-        <div className="space-y-3 border-t border-border-variant pt-4">
+        {/* Segmented Citation Style */}
+        <div className="space-y-1.5">
+          <Label>Citation Format</Label>
+          <div className="grid grid-cols-4 gap-1 rounded-lg border border-border-variant bg-background p-0.5">
+            {CITATION_FORMATS.map((fmt) => {
+              const selected = citationStyle === fmt.id;
+              return (
+                <button
+                  key={fmt.id}
+                  type="button"
+                  onClick={() => setCitationStyle(fmt.id)}
+                  className={cn(
+                    "h-8 rounded-md text-[13px] font-medium transition-colors cursor-pointer",
+                    selected
+                      ? "bg-surface text-text"
+                      : "text-subtext hover:text-text"
+                  )}
+                >
+                  {fmt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Credentials */}
+        <div className="space-y-2.5 border-t border-border-variant pt-3.5">
           <div className="flex items-center justify-between">
-            <Label>Your .env Credentials</Label>
+            <Label>API Keys (.env)</Label>
             <button
               type="button"
               onClick={() => setEnvPasteOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-subtext hover:bg-surface hover:text-text transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border-variant bg-background px-2.5 py-1 text-[12.5px] font-medium text-subtext hover:border-border hover:text-text transition-colors cursor-pointer"
             >
               <FileCode2 className="h-3.5 w-3.5" />
               {envPasteOpen ? "Close" : "Paste .env"}
@@ -464,7 +673,7 @@ export function SettingsModal({
           </div>
 
           {envPasteOpen && (
-            <div className="space-y-2 rounded-lg border border-border-variant bg-background p-3">
+            <div className="space-y-2 rounded-lg border border-border-variant bg-background p-2.5">
               <textarea
                 rows={4}
                 value={envText}
@@ -486,130 +695,56 @@ export function SettingsModal({
             </div>
           )}
 
-          <div className="space-y-2.5">
-            <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-              <div className="flex w-32 shrink-0 items-center justify-between pr-1">
-                <span className="flex items-center gap-2 text-[13px] font-medium text-text">
-                  {activeProvider.icon}
-                  <span>{activeProvider.label}</span>
-                </span>
-                <span
-                  className={cn(
-                    "h-2 w-2 rounded-full",
-                    apiKeys[activeProvider.keyField] || activeServerKeyConfigured
-                      ? "bg-[var(--accent-green)]"
-                      : "bg-border"
-                  )}
-                  title={
-                    apiKeys[activeProvider.keyField]
-                      ? "Saved in your browser"
-                      : activeServerKeyConfigured
-                      ? "Server fallback configured"
-                      : `${activeProvider.envVar} not set`
-                  }
-                />
-              </div>
-              <div className="relative flex-1">
-                <Input
-                  type={visibleKeys[activeProvider.keyField] ? "text" : "password"}
-                  value={apiKeys[activeProvider.keyField]}
-                  onChange={(e) =>
-                    setApiKeys((prev) => ({
-                      ...prev,
-                      [activeProvider.keyField]: e.target.value,
-                    }))
-                  }
-                  placeholder={
-                    activeServerKeyConfigured
-                      ? `${activeProvider.envVar} (server fallback active; enter yours to override)`
-                      : `${activeProvider.envVar}=${activeProvider.keyPlaceholder}`
-                  }
-                  className="pr-9 font-mono text-xs"
-                />
-                <button
-                  type="button"
-                  onClick={() =>
-                    setVisibleKeys((prev) => ({
-                      ...prev,
-                      [activeProvider.keyField]: !prev[activeProvider.keyField],
-                    }))
-                  }
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-subtext hover:text-text cursor-pointer"
-                  aria-label="Toggle API key visibility"
-                >
-                  {visibleKeys[activeProvider.keyField] ? (
-                    <EyeOff className="h-3.5 w-3.5" />
-                  ) : (
-                    <Eye className="h-3.5 w-3.5" />
-                  )}
-                </button>
-              </div>
-            </div>
+          <div className="space-y-2">
+            <CredentialRow
+              icon={activeProvider.icon}
+              name={activeProvider.label}
+              envVar={activeProvider.envVar}
+              placeholder={activeProvider.keyPlaceholder}
+              value={apiKeys[activeProvider.keyField]}
+              serverConfigured={activeServerKeyConfigured}
+              visible={Boolean(visibleKeys[activeProvider.keyField])}
+              onToggleVisible={() =>
+                setVisibleKeys((prev) => ({
+                  ...prev,
+                  [activeProvider.keyField]: !prev[activeProvider.keyField],
+                }))
+              }
+              onChange={(val) =>
+                setApiKeys((prev) => ({
+                  ...prev,
+                  [activeProvider.keyField]: val,
+                }))
+              }
+            />
 
             {searchProvider === "tavily" && (
-              <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-                <div className="flex w-32 shrink-0 items-center justify-between pr-1">
-                  <span className="flex items-center gap-2 text-[13px] font-medium text-text">
-                    <TavilyIcon className="h-4 w-4 shrink-0" />
-                    <span>Tavily</span>
-                  </span>
-                  <span
-                    className={cn(
-                      "h-2 w-2 rounded-full",
-                      apiKeys.tavily_api_key || tavilyServerConfigured
-                        ? "bg-[var(--accent-green)]"
-                        : "bg-border"
-                    )}
-                    title={
-                      apiKeys.tavily_api_key
-                        ? "Saved in your browser"
-                        : tavilyServerConfigured
-                        ? "Server fallback configured"
-                        : "TAVILY_API_KEY not set"
-                    }
-                  />
-                </div>
-                <div className="relative flex-1">
-                  <Input
-                    type={visibleKeys.tavily_api_key ? "text" : "password"}
-                    value={apiKeys.tavily_api_key}
-                    onChange={(e) =>
-                      setApiKeys((prev) => ({
-                        ...prev,
-                        tavily_api_key: e.target.value,
-                      }))
-                    }
-                    placeholder={
-                      tavilyServerConfigured
-                        ? "TAVILY_API_KEY (server fallback active; enter yours to override)"
-                        : "TAVILY_API_KEY=tvly-..."
-                    }
-                    className="pr-9 font-mono text-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setVisibleKeys((prev) => ({
-                        ...prev,
-                        tavily_api_key: !prev.tavily_api_key,
-                      }))
-                    }
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-subtext hover:text-text cursor-pointer"
-                    aria-label="Toggle Tavily key visibility"
-                  >
-                    {visibleKeys.tavily_api_key ? (
-                      <EyeOff className="h-3.5 w-3.5" />
-                    ) : (
-                      <Eye className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                </div>
-              </div>
+              <CredentialRow
+                icon={<TavilyIcon className="h-4 w-4 shrink-0" />}
+                name="Tavily"
+                envVar="TAVILY_API_KEY"
+                placeholder="tvly-..."
+                value={apiKeys.tavily_api_key}
+                serverConfigured={tavilyServerConfigured}
+                visible={Boolean(visibleKeys.tavily_api_key)}
+                onToggleVisible={() =>
+                  setVisibleKeys((prev) => ({
+                    ...prev,
+                    tavily_api_key: !prev.tavily_api_key,
+                  }))
+                }
+                onChange={(val) =>
+                  setApiKeys((prev) => ({
+                    ...prev,
+                    tavily_api_key: val,
+                  }))
+                }
+              />
             )}
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-border-variant pt-4">
+        <div className="flex items-center justify-between gap-2 border-t border-border-variant pt-3.5">
           <Button
             type="button"
             variant="ghost"

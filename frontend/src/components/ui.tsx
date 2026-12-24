@@ -29,7 +29,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 
     const sizes: Record<NonNullable<ButtonProps["size"]>, string> = {
       default: "h-9 rounded-md px-4 text-sm",
-      sm: "h-8 rounded-md px-3 text-[13px]",
+      sm: "h-8 rounded-md px-3 text-[13.5px]",
       lg: "h-10 rounded-md px-5 text-[15px]",
       icon: "h-8 w-8 rounded-md",
     };
@@ -87,7 +87,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium tabular-nums",
+        "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[12.5px] font-medium tabular-nums",
         styles[variant],
         className
       )}
