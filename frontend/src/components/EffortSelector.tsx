@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Check, ChevronDown } from "lucide-react";
-import { cn } from "@/components/ui";
+import { cn, useDismissable } from "@/components/ui";
 import type { ReasoningEffort } from "@/types/research";
 
 export const EFFORT_OPTIONS: Array<{
@@ -49,49 +49,43 @@ export function EffortIcon({
 export function EffortSelector({
   value,
   onChange,
+  supportedEfforts = ["low", "medium", "high", "xhigh"],
   placement = "top",
   variant = "composer",
   id,
 }: {
-  value: ReasoningEffort;
+  value?: ReasoningEffort;
   onChange: (next: ReasoningEffort) => void;
+  supportedEfforts?: ReasoningEffort[];
   placement?: "top" | "bottom";
   variant?: "composer" | "field";
   id?: string;
 }) {
   const [open, setOpen] = React.useState(false);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
+  const availableOptions = EFFORT_OPTIONS.filter((item) =>
+    supportedEfforts.includes(item.id)
+  );
+  const disabled = availableOptions.length === 0;
 
-  React.useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
+  const closeMenu = React.useCallback(() => setOpen(false), []);
+  useDismissable(containerRef, open && !disabled, closeMenu);
 
-  const current = EFFORT_OPTIONS.find((item) => item.id === value) ?? EFFORT_OPTIONS[0];
+  const current =
+    availableOptions.find((item) => item.id === value) ?? availableOptions[0];
 
   return (
     <div ref={containerRef} className={cn("relative", variant === "field" && "w-full")}>
       <button
         id={id}
         type="button"
+        disabled={disabled}
         aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => setOpen((prev) => !prev)}
+        aria-expanded={open && !disabled}
+        onClick={() => !disabled && setOpen((prev) => !prev)}
         className={cn(
-          "inline-flex items-center transition-colors cursor-pointer outline-none",
+          "inline-flex items-center transition-colors outline-none disabled:opacity-50 disabled:cursor-not-allowed",
+          !disabled && "cursor-pointer",
           variant === "composer"
             ? cn(
                 "gap-1.5 rounded-md px-2 py-1 text-[13.5px]",
@@ -101,18 +95,30 @@ export function EffortSelector({
               )
             : "h-9.5 w-full justify-between rounded-md border border-border bg-background px-3 py-2 text-sm text-text focus-visible:border-text"
         )}
-        title="Reasoning effort"
+        title={
+          disabled
+            ? "Reasoning effort is not supported by the selected model"
+            : "Reasoning effort"
+        }
       >
         <span className="inline-flex items-center gap-2">
-          <EffortIcon level={current.id} />
-          <span className={cn(variant === "composer" ? "font-medium" : "text-sm")}>
-            {current.label}
-          </span>
+          {current ? (
+            <>
+              <EffortIcon level={current.id} />
+              <span className={cn(variant === "composer" ? "font-medium" : "text-sm")}>
+                {current.label}
+              </span>
+            </>
+          ) : (
+            <span className={cn(variant === "composer" ? "font-medium" : "text-sm text-subtext")}>
+              Standard
+            </span>
+          )}
         </span>
-        <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+        {!disabled && <ChevronDown className="h-3.5 w-3.5 opacity-70" />}
       </button>
 
-      {open && (
+      {open && !disabled && (
         <div
           role="listbox"
           aria-label="Reasoning effort"
@@ -127,8 +133,8 @@ export function EffortSelector({
             Effort
           </div>
           <div className="space-y-0.5">
-            {EFFORT_OPTIONS.map((opt) => {
-              const selected = opt.id === current.id;
+            {availableOptions.map((opt) => {
+              const selected = opt.id === current?.id;
               return (
                 <button
                   key={opt.id}

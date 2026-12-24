@@ -1,9 +1,8 @@
-"""Async web search, content extraction, and runtime search-tool management."""
+"""Async web search, content extraction, and per-run search-tool factories."""
 
 from abc import ABC, abstractmethod
 import asyncio
 from dataclasses import dataclass, field
-from enum import Enum
 import logging
 import re
 import time
@@ -15,10 +14,11 @@ from ddgs import DDGS
 import httpx
 from tavily import AsyncTavilyClient
 
-from src.config import config
+from src.config import ResearchConfig
 from src.exceptions import (
     CircuitOpenError,
-    ContentExtractionError,
+    ConfigurationError,
+    ProviderError,
     RateLimitError,
     SearchError,
 )
@@ -27,66 +27,38 @@ from src.state import SearchResult
 logger = logging.getLogger(__name__)
 
 
-class CircuitState(Enum):
-    CLOSED = "closed"
-    OPEN = "open"
-    HALF_OPEN = "half_open"
-
-
 @dataclass
 class CircuitBreaker:
-    """Circuit breaker for external search/extraction providers."""
+    """Cooldown-based circuit breaker for external search/extraction providers."""
 
     name: str
     failure_threshold: int = 5
     reset_timeout: float = 30.0
-    half_open_max_calls: int = 1
-
     _failures: int = field(default=0, init=False)
-    _successes: int = field(default=0, init=False)
-    _state: CircuitState = field(default=CircuitState.CLOSED, init=False)
-    _last_failure_time: Optional[float] = field(default=None, init=False)
-    _half_open_calls: int = field(default=0, init=False)
-
-    @property
-    def state(self) -> CircuitState:
-        if (
-            self._state == CircuitState.OPEN
-            and self._last_failure_time
-            and (time.time() - self._last_failure_time) >= self.reset_timeout
-        ):
-            self._state = CircuitState.HALF_OPEN
-            self._half_open_calls = 0
-        return self._state
+    _opened_at: Optional[float] = field(default=None, init=False)
 
     def can_execute(self) -> bool:
-        state = self.state
-        if state == CircuitState.CLOSED:
+        if self._opened_at is None:
             return True
-        if state == CircuitState.HALF_OPEN:
-            return self._half_open_calls < self.half_open_max_calls
+        if (time.time() - self._opened_at) >= self.reset_timeout:
+            # Allow one half-open probe while keeping other callers paused for reset_timeout
+            self._opened_at = time.time()
+            return True
         return False
 
     def record_success(self) -> None:
-        if self._state == CircuitState.HALF_OPEN:
-            self._successes += 1
-            if self._successes >= self.half_open_max_calls:
-                self._state = CircuitState.CLOSED
-                self._failures = 0
-                self._successes = 0
-        else:
-            self._failures = 0
+        self._failures = 0
+        self._opened_at = None
 
     def record_failure(self) -> None:
         self._failures += 1
-        self._last_failure_time = time.time()
-        if self._state == CircuitState.HALF_OPEN or self._failures >= self.failure_threshold:
-            self._state = CircuitState.OPEN
+        if self._failures >= self.failure_threshold:
+            self._opened_at = time.time()
 
     def get_retry_after(self) -> float:
-        if self._last_failure_time:
-            return max(0.0, self.reset_timeout - (time.time() - self._last_failure_time))
-        return self.reset_timeout
+        if self._opened_at is None:
+            return 0.0
+        return max(0.0, self.reset_timeout - (time.time() - self._opened_at))
 
 
 class HTTPClientManager:
@@ -153,12 +125,13 @@ class SearchProvider(ABC):
 
 
 class DuckDuckGoProvider(SearchProvider):
-    """DuckDuckGo search provider with basic pacing and circuit breaker."""
+    """DuckDuckGo search provider with pacing and circuit breaker."""
 
     def __init__(self, max_results: int = 5):
         self.max_results = max_results
         self.last_search_time = 0.0
-        self.min_delay = 2.0
+        self.min_delay = 1.5
+        self._lock = asyncio.Lock()
         self.circuit_breaker = CircuitBreaker("duckduckgo", failure_threshold=3, reset_timeout=60.0)
 
     @property
@@ -170,24 +143,22 @@ class DuckDuckGoProvider(SearchProvider):
             raise CircuitOpenError("duckduckgo", self.circuit_breaker.get_retry_after())
 
         results_count = max_results or self.max_results
-        try:
+        async with self._lock:
             elapsed = time.time() - self.last_search_time
             if elapsed < self.min_delay:
                 await asyncio.sleep(self.min_delay - elapsed)
-
-            results = await self._execute_search(query, results_count)
             self.last_search_time = time.time()
+
+        try:
+            results = await self._execute_search(query, results_count)
             self.circuit_breaker.record_success()
             return results
-        except CircuitOpenError:
-            raise
         except Exception as exc:
             self.circuit_breaker.record_failure()
-            self.last_search_time = time.time()
             err = str(exc).lower()
             if "ratelimit" in err or "202" in err:
-                raise RateLimitError(f"DuckDuckGo rate limit: {exc}", retry_after=60, service="duckduckgo")
-            raise SearchError(f"Search failed for '{query}'", details=str(exc))
+                raise RateLimitError(f"DuckDuckGo rate limit: {exc}", retry_after=60, service="duckduckgo") from exc
+            raise SearchError(f"DuckDuckGo search failed for '{query}'", details=str(exc)) from exc
 
     async def _execute_search(self, query: str, max_results: int) -> List[SearchResult]:
         for attempt in range(3):
@@ -199,7 +170,7 @@ class DuckDuckGoProvider(SearchProvider):
             except Exception as exc:
                 err = str(exc).lower()
                 if ("ratelimit" in err or "202" in err) and attempt < 2:
-                    await asyncio.sleep((attempt + 1) * 5)
+                    await asyncio.sleep((attempt + 1) * 4)
                 else:
                     raise
         return []
@@ -219,7 +190,9 @@ class DuckDuckGoProvider(SearchProvider):
 class TavilyProvider(SearchProvider):
     """Tavily search provider with circuit breaker."""
 
-    def __init__(self, api_key: Optional[str] = None, max_results: int = 5):
+    def __init__(self, api_key: str, max_results: int = 5):
+        if not api_key.strip():
+            raise ConfigurationError("TAVILY_API_KEY is required for Tavily search.")
         self.max_results = max_results
         self.client = AsyncTavilyClient(api_key=api_key)
         self.circuit_breaker = CircuitBreaker("tavily", failure_threshold=3, reset_timeout=60.0)
@@ -248,34 +221,29 @@ class TavilyProvider(SearchProvider):
                 )
                 for item in response.get("results", [])
             ]
-        except CircuitOpenError:
-            raise
         except Exception as exc:
             self.circuit_breaker.record_failure()
             err = str(exc).lower()
+            if "unauthorized" in err or "invalid api key" in err or "401" in err:
+                raise ProviderError(
+                    f"Tavily authentication failed: {exc}",
+                    provider="tavily",
+                    status_code=401,
+                ) from exc
             if "rate" in err or "limit" in err or "429" in err:
-                raise RateLimitError(f"Tavily rate limit: {exc}", retry_after=60, service="tavily")
-            raise SearchError(f"Search failed for '{query}'", details=str(exc))
+                raise RateLimitError(f"Tavily rate limit: {exc}", retry_after=60, service="tavily") from exc
+            raise SearchError(f"Tavily search failed for '{query}'", details=str(exc)) from exc
 
 
 class WebSearchTool:
-    """Web search dispatcher across configured search providers."""
+    """Web search executor backed by an explicit SearchProvider."""
 
-    def __init__(self, max_results: int = 5, providers: Optional[List[SearchProvider]] = None):
+    def __init__(self, provider: SearchProvider, max_results: int = 5):
+        self.provider = provider
         self.max_results = max_results
-        self.providers = providers or [DuckDuckGoProvider(max_results)]
 
     async def search_async(self, query: str) -> List[SearchResult]:
-        last_error: Optional[Exception] = None
-        for provider in self.providers:
-            try:
-                return await provider.search(query, self.max_results)
-            except (CircuitOpenError, RateLimitError, SearchError) as exc:
-                logger.warning("Search provider %s failed: %s", provider.name, exc)
-                last_error = exc
-        if last_error:
-            logger.error("All search providers failed: %s", last_error)
-        return []
+        return await self.provider.search(query, self.max_results)
 
 
 class ContentExtractor:
@@ -311,13 +279,6 @@ class ContentExtractor:
             extracted = self._parse_html(response.text)
             self.circuit_breaker.record_success()
             return extracted
-        except httpx.HTTPStatusError as exc:
-            self.circuit_breaker.record_failure()
-            raise ContentExtractionError(
-                f"HTTP error: {exc.response.status_code}",
-                url=url,
-                status_code=exc.response.status_code,
-            )
         except Exception as exc:
             self.circuit_breaker.record_failure()
             logger.debug("Failed to extract %s: %s", url, exc)
@@ -342,31 +303,20 @@ class ContentExtractor:
         return text[: self.max_content_length]
 
 
-def _build_search_providers() -> List[SearchProvider]:
-    if config.search_provider == "tavily":
-        return [TavilyProvider(api_key=config.tavily_api_key or None, max_results=config.max_search_results_per_query)]
-    return [DuckDuckGoProvider(config.max_search_results_per_query)]
+def create_search_tool(cfg: ResearchConfig) -> WebSearchTool:
+    """Create an isolated WebSearchTool configured from cfg."""
+    if cfg.search_provider == "tavily":
+        provider: SearchProvider = TavilyProvider(
+            api_key=cfg.tavily_api_key,
+            max_results=cfg.max_search_results_per_query,
+        )
+    elif cfg.search_provider == "duckduckgo":
+        provider = DuckDuckGoProvider(max_results=cfg.max_search_results_per_query)
+    else:
+        raise ConfigurationError(f"Unsupported search provider: {cfg.search_provider!r}")
+    return WebSearchTool(provider=provider, max_results=cfg.max_search_results_per_query)
 
 
-_search_impl = WebSearchTool(
-    max_results=config.max_search_results_per_query,
-    providers=_build_search_providers(),
-)
-_extractor_impl = ContentExtractor(timeout=10, max_content_length=2500)
-
-
-def refresh_search_tools() -> None:
-    """Rebuild search tool implementations from current runtime config."""
-    global _search_impl
-    _search_impl = WebSearchTool(
-        max_results=config.max_search_results_per_query,
-        providers=_build_search_providers(),
-    )
-
-
-def get_search_tool() -> WebSearchTool:
-    return _search_impl
-
-
-def get_content_extractor() -> ContentExtractor:
-    return _extractor_impl
+def create_content_extractor(timeout: int = 10, max_content_length: int = 2500) -> ContentExtractor:
+    """Create a ContentExtractor instance."""
+    return ContentExtractor(timeout=timeout, max_content_length=max_content_length)

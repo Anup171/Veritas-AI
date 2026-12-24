@@ -1,7 +1,7 @@
-"""LangGraph workflow definition and execution entry point."""
+"""LangGraph workflow compilation and execution entry point."""
 
 import logging
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from langgraph.graph import END, START, StateGraph
 
@@ -11,19 +11,27 @@ from src.agents import (
     ResearchSearcher,
     ResearchSynthesizer,
 )
-from src.config import config
+from src.callbacks import ProgressEmitter
+from src.config import ResearchConfig, load_default_config
+from src.providers import validate_run_config
 from src.state import ResearchState
-from src.utils.cache import ResearchCache
+from src.utils.cache import ResearchCache, build_cache_key
 
 logger = logging.getLogger(__name__)
 
 
-def create_research_graph():
-    """Compile the Plan -> Search -> Synthesize -> Write research workflow."""
-    planner = ResearchPlanner()
-    searcher = ResearchSearcher()
-    synthesizer = ResearchSynthesizer()
-    writer = ReportWriter(citation_style=config.citation_style)
+def create_research_graph(
+    cfg: Optional[ResearchConfig] = None,
+    emitter: Optional[ProgressEmitter] = None,
+):
+    """Compile an isolated Plan -> Search -> Synthesize -> Write workflow for cfg."""
+    active_cfg = cfg or load_default_config()
+    active_emitter = emitter or ProgressEmitter()
+
+    planner = ResearchPlanner(cfg=active_cfg, emitter=active_emitter)
+    searcher = ResearchSearcher(cfg=active_cfg, emitter=active_emitter)
+    synthesizer = ResearchSynthesizer(cfg=active_cfg, emitter=active_emitter)
+    writer = ReportWriter(cfg=active_cfg, emitter=active_emitter)
 
     workflow = StateGraph(ResearchState)
     workflow.add_node("plan", planner.plan)
@@ -56,18 +64,33 @@ def create_research_graph():
     return workflow.compile()
 
 
-async def run_research(topic: str, verbose: bool = True, use_cache: bool = True) -> Dict[str, Any]:
-    """Run the research workflow for CLI execution."""
-    cache = ResearchCache()
-    if use_cache:
-        cached = cache.get(topic)
+def build_run_cache_key(topic: str, cfg: ResearchConfig) -> str:
+    """Build cache key including all non-secret configuration parameters."""
+    return build_cache_key(topic, cfg.to_public_snapshot())
+
+
+async def run_research(
+    topic: str,
+    cfg: Optional[ResearchConfig] = None,
+    emitter: Optional[ProgressEmitter] = None,
+    verbose: bool = True,
+    use_cache: bool = True,
+) -> Dict[str, Any]:
+    """Validate configuration and run the complete research workflow."""
+    active_cfg = cfg or load_default_config()
+    validate_run_config(active_cfg)
+
+    cache = ResearchCache() if use_cache else None
+    cache_key = build_run_cache_key(topic, active_cfg) if cache else None
+    if cache and cache_key:
+        cached = cache.get(cache_key)
         if cached:
             return cached
 
-    graph = create_research_graph()
+    graph = create_research_graph(active_cfg, emitter=emitter)
     final_state = await graph.ainvoke(ResearchState(research_topic=topic))
-    if use_cache and not final_state.get("error"):
-        cache.set(topic, final_state)
+    if cache and cache_key and not final_state.get("error"):
+        cache.set(cache_key, final_state)
     if verbose and final_state.get("final_report"):
         logger.info("Report generated: %d characters", len(final_state["final_report"]))
     return final_state

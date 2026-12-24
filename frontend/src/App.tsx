@@ -19,7 +19,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { OpenResearchLogo } from "@/components/Logo";
 import { EffortSelector } from "@/components/EffortSelector";
 import { ResearchParamsPopover } from "@/components/ResearchParamsPopover";
-import { SettingsModal, formatModelLabel } from "@/components/SettingsModal";
+import { SettingsModal, formatModelLabel, getSupportedEfforts } from "@/components/SettingsModal";
 import { ResearchProgress } from "@/components/ResearchProgress";
 import { ReportWorkspace } from "@/components/ReportWorkspace";
 import {
@@ -251,11 +251,17 @@ export default function App() {
 
   const activeProvider: ModelProvider =
     userSettings.model_provider ?? config?.model_provider ?? "gemini";
-  const rawModelId = userSettings.model_name ?? config?.model_name ?? "gemini-3.6-flash";
-  const activeModelId = rawModelId === "gemini-3.5-flash" ? "gemini-3.6-flash" : rawModelId;
+  const activeModelId = userSettings.model_name ?? config?.model_name ?? "gemini-3.6-flash";
   const activeSearchProvider = userSettings.search_provider ?? config?.search_provider ?? "duckduckgo";
-  const activeEffort: ReasoningEffort =
+  const supportedEfforts = getSupportedEfforts(activeProvider, activeModelId);
+  const rawEffort: ReasoningEffort =
     userSettings.reasoning_effort ?? config?.reasoning_effort ?? "low";
+  const activeEffort: ReasoningEffort | undefined =
+    supportedEfforts.length === 0
+      ? undefined
+      : supportedEfforts.includes(rawEffort)
+      ? rawEffort
+      : supportedEfforts[0];
   const activeProviderReady = hasKeyForProvider(activeProvider, userSettings);
 
   const handleNewResearch = () => {
@@ -312,6 +318,7 @@ export default function App() {
           ...userSettings,
           model_provider: activeProvider,
           model_name: activeModelId,
+          reasoning_effort: activeEffort,
           topic: targetTopic,
           max_search_queries: maxQueries,
           max_search_results_per_query: resultsPerQuery,
@@ -579,6 +586,7 @@ export default function App() {
                       <EffortSelector
                         value={activeEffort}
                         onChange={handleEffortChange}
+                        supportedEfforts={supportedEfforts}
                         placement="top"
                         variant="composer"
                       />

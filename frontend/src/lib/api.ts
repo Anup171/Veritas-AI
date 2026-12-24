@@ -15,6 +15,17 @@ async function parseErrorMessage(response: Response): Promise<string> {
   try {
     const data = await response.json();
     if (typeof data?.detail === "string") return data.detail;
+    if (data?.detail && typeof data.detail === "object") {
+      if (typeof data.detail.message === "string") return data.detail.message;
+      if (Array.isArray(data.detail)) {
+        return data.detail
+          .map((item: { loc?: unknown[]; msg?: string }) =>
+            item?.msg ? `${(item.loc ?? []).slice(1).join(".")}: ${item.msg}` : ""
+          )
+          .filter(Boolean)
+          .join("; ");
+      }
+    }
     if (typeof data?.message === "string") return data.message;
   } catch {
     // Ignore JSON parse failure

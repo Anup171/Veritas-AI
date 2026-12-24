@@ -1,32 +1,26 @@
-"""Agent nodes for the LangGraph research workflow."""
+"""Agent nodes for the LangGraph deep research workflow."""
 
 import asyncio
 import json
 import logging
 import re
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_groq import ChatGroq
-from langchain_openai import ChatOpenAI
 
-from src.callbacks import (
-    emit_error,
-    emit_extraction_complete,
-    emit_planning_complete,
-    emit_planning_start,
-    emit_search_start,
-    emit_synthesis_complete,
-    emit_synthesis_start,
-    emit_writing_complete,
-    emit_writing_section,
-    emit_writing_start,
+from src.callbacks import ProgressEmitter
+from src.config import ResearchConfig, load_default_config
+from src.exceptions import (
+    ConfigurationError,
+    DeepResearchError,
+    PlanningError,
+    ProviderError,
+    ReportGenerationError,
+    SearchError,
+    SynthesisError,
 )
-from src.config import config
-from src.exceptions import PlanningError, ReportGenerationError, SearchError
 from src.prompts import (
     PLANNER_SYSTEM_PROMPT,
     PLANNER_USER_TEMPLATE,
@@ -36,25 +30,27 @@ from src.prompts import (
     WRITER_SYSTEM_PROMPT,
     WRITER_USER_TEMPLATE,
 )
+from src.providers import build_chat_model
 from src.state import ReportSection, ResearchPlan, ResearchState, SearchQuery
 from src.utils.citations import CitationFormatter
 from src.utils.credibility import CredibilityScorer
-from src.utils.web_utils import get_content_extractor, get_search_tool
+from src.utils.web_utils import (
+    ContentExtractor,
+    WebSearchTool,
+    create_content_extractor,
+    create_search_tool,
+)
 
 logger = logging.getLogger(__name__)
 
 
 def estimate_tokens(text: str) -> int:
-    """Rough token estimate (~4 characters per token)."""
     return max(1, len(text) // 4)
 
 
-def _get_llm_call_timeout(provider: Optional[str] = None) -> float:
-    base = max(float(config.llm_request_timeout), 10.0)
-    return max(base * 1.5, 90.0)
-
-
 def _is_fatal_llm_error(exc: Exception) -> bool:
+    if isinstance(exc, (ConfigurationError, ProviderError)):
+        return True
     if getattr(exc, "status_code", None) in (400, 401, 402, 403, 404):
         return True
     msg = str(exc).lower()
@@ -81,6 +77,24 @@ def _is_fatal_llm_error(exc: Exception) -> bool:
     )
 
 
+def _is_rate_limit_error(exc: Exception) -> bool:
+    if getattr(exc, "status_code", None) == 429:
+        return True
+    msg = str(exc).lower()
+    return "429" in msg or "rate limit" in msg or "rate_limit" in msg or "too many requests" in msg
+
+
+def _classify_llm_error(exc: Exception, cfg: ResearchConfig) -> DeepResearchError:
+    if isinstance(exc, DeepResearchError):
+        return exc
+    status = getattr(exc, "status_code", None)
+    return ProviderError(
+        str(exc),
+        provider=cfg.model_provider,
+        status_code=status if isinstance(status, int) else None,
+    )
+
+
 def _extract_message_text(raw: Any) -> str:
     """Extract clean assistant text from LangChain AIMessage/str and strip <think> tags."""
     if raw is None:
@@ -97,8 +111,7 @@ def _extract_message_text(raw: Any) -> str:
                 if isinstance(part, str):
                     chunks.append(part)
                 elif isinstance(part, dict):
-                    part_type = str(part.get("type", "")).lower()
-                    if part_type in ("thinking", "reasoning", "reasoning_content"):
+                    if str(part.get("type", "")).lower() in ("thinking", "reasoning", "reasoning_content"):
                         continue
                     if isinstance(part.get("text"), str):
                         chunks.append(part["text"])
@@ -112,13 +125,14 @@ def _extract_message_text(raw: Any) -> str:
 
 
 def _parse_json_object(raw: Any) -> Dict[str, Any]:
-    """Resiliently parse a JSON object from an LLM response."""
+    """Parse a JSON object from an LLM response without masking reasoning exhaustion."""
     text = _extract_message_text(raw)
     if not text:
         extra = getattr(raw, "additional_kwargs", {}) if raw is not None else {}
         if isinstance(extra, dict) and (extra.get("reasoning_content") or extra.get("reasoning")):
             raise PlanningError(
-                "Model used its token budget on reasoning and returned no JSON. Try Low effort or another model."
+                "Model used its token budget on reasoning and returned no JSON. "
+                "Lower reasoning_effort or increase max_tokens."
             )
         raise PlanningError("Model returned an empty response instead of a JSON plan.")
 
@@ -127,8 +141,7 @@ def _parse_json_object(raw: Any) -> Dict[str, Any]:
     if fenced:
         candidates.append(fenced.group(1).strip())
 
-    first = text.find("{")
-    last = text.rfind("}")
+    first, last = text.find("{"), text.rfind("}")
     if first != -1 and last > first:
         candidates.append(text[first : last + 1].strip())
 
@@ -141,237 +154,202 @@ def _parse_json_object(raw: Any) -> Dict[str, Any]:
             except json.JSONDecodeError:
                 continue
 
-    preview = text[:180].replace("\n", " ")
-    raise PlanningError(f"Model returned invalid JSON for plan: {preview}")
+    raise PlanningError(f"Model returned invalid JSON for plan: {text[:180].replace(chr(10), ' ')}")
 
 
-def _is_rate_limit_error(exc: Exception) -> bool:
-    if getattr(exc, "status_code", None) == 429:
-        return True
-    msg = str(exc).lower()
-    return "429" in msg or "rate limit" in msg or "rate_limit" in msg or "too many requests" in msg
-
-
-async def _invoke_chain_with_timeout(
+async def _run_llm_call(
     chain: Any,
     payload: Dict[str, Any],
+    *,
     operation: str,
-    provider: Optional[str] = None,
-) -> Any:
-    timeout_s = _get_llm_call_timeout(provider)
-    try:
-        return await asyncio.wait_for(chain.ainvoke(payload), timeout=timeout_s)
-    except asyncio.TimeoutError as exc:
-        raise TimeoutError(f"{operation} timed out after {timeout_s:.0f}s") from exc
+    agent_name: str,
+    model_name: str,
+    input_text: str,
+    cfg: ResearchConfig,
+    max_attempts: int,
+    on_retry: Optional[Callable[[], Awaitable[None]]] = None,
+) -> Tuple[Any, Dict[str, Any]]:
+    """Invoke an LLM chain with timeout, bounded retry, and token/timing accounting."""
+    timeout_s = max(float(cfg.llm_request_timeout) * 1.5, 90.0)
+    input_tokens = estimate_tokens(input_text)
 
+    for attempt in range(max_attempts):
+        try:
+            started = time.time()
+            try:
+                raw = await asyncio.wait_for(chain.ainvoke(payload), timeout=timeout_s)
+            except asyncio.TimeoutError as exc:
+                raise TimeoutError(f"{operation} timed out after {timeout_s:.0f}s") from exc
 
-def get_llm(
-    temperature: float = 0.7,
-    model_override: Optional[str] = None,
-    provider_override: Optional[str] = None,
-) -> BaseChatModel:
-    """Create a chat model instance with explicit timeouts, token budgets, and retry bounds."""
-    model_name = model_override or config.model_name
-    provider = provider_override or config.model_provider
-    request_timeout = max(float(config.llm_request_timeout), 10.0)
-    max_retries = max(int(config.llm_max_retries), 0)
-    effort = config.reasoning_effort if config.reasoning_effort in ("low", "medium", "high", "xhigh") else "low"
+            duration = round(time.time() - started, 2)
+            out_tokens = estimate_tokens(_extract_message_text(raw) or str(raw or ""))
+            detail = {
+                "agent": agent_name,
+                "operation": operation,
+                "model": model_name,
+                "input_tokens": input_tokens,
+                "output_tokens": out_tokens,
+                "duration": duration,
+                "attempt": attempt + 1,
+            }
+            return raw, detail
+        except Exception as exc:
+            classified = _classify_llm_error(exc, cfg)
+            logger.warning("%s attempt %d failed: %s", operation, attempt + 1, classified)
+            if _is_fatal_llm_error(exc) or attempt == max_attempts - 1:
+                raise classified from exc
+            if on_retry is not None:
+                await on_retry()
+            delay = 8.0 if _is_rate_limit_error(exc) else float(2**attempt)
+            await asyncio.sleep(delay)
 
-    if provider == "anthropic":
-        return ChatOpenAI(
-            model=model_name,
-            base_url="https://api.anthropic.com/v1/",
-            api_key=config.anthropic_api_key,
-            temperature=temperature,
-            max_tokens=8192,
-            timeout=request_timeout,
-            max_retries=max_retries,
-        )
-    if provider == "openai":
-        is_reasoning = model_name.lower().startswith(("gpt-5", "gpt-6", "o1", "o3", "o4"))
-        openai_kwargs: Dict[str, Any] = {
-            "model": model_name,
-            "base_url": f"{config.openai_base_url.rstrip('/')}/v1",
-            "api_key": config.openai_api_key,
-            "max_tokens": 8192,
-            "timeout": request_timeout,
-            "max_retries": max_retries,
-        }
-        if is_reasoning:
-            openai_kwargs["reasoning_effort"] = effort
-        else:
-            openai_kwargs["temperature"] = temperature
-        return ChatOpenAI(**openai_kwargs)
-    if provider == "groq":
-        groq_kwargs: Dict[str, Any] = {
-            "model": model_name,
-            "groq_api_key": config.groq_api_key,
-            "temperature": temperature,
-            "max_tokens": 8192,
-            "timeout": request_timeout,
-            "max_retries": max_retries,
-        }
-        lower_model = model_name.lower()
-        if "gpt-oss" in lower_model or "qwen" in lower_model:
-            groq_kwargs["reasoning_effort"] = "high" if effort == "xhigh" else effort
-        return ChatGroq(**groq_kwargs)
-
-    gemini_kwargs: Dict[str, Any] = {
-        "model": model_name,
-        "google_api_key": config.google_api_key,
-        "max_output_tokens": 8192,
-        "timeout": request_timeout,
-        "max_retries": max_retries,
-    }
-    if "gemini-3" in model_name.lower():
-        gemini_kwargs["reasoning_effort"] = effort
-    else:
-        gemini_kwargs["temperature"] = temperature
-    return ChatGoogleGenerativeAI(**gemini_kwargs)
+    raise ProviderError(f"{operation} failed after {max_attempts} attempts", provider=cfg.model_provider)
 
 
 class ResearchPlanner:
     """Plans targeted search queries and report outline."""
 
-    def __init__(self, llm: Optional[BaseChatModel] = None, max_retries: int = 3):
-        self.llm = llm or get_llm(temperature=0.7)
-        self.max_retries = max_retries
+    def __init__(
+        self,
+        cfg: Optional[ResearchConfig] = None,
+        llm: Optional[BaseChatModel] = None,
+        emitter: Optional[ProgressEmitter] = None,
+        max_retries: Optional[int] = None,
+    ) -> None:
+        self.cfg = cfg or load_default_config()
+        self.llm = llm or build_chat_model(self.cfg, default_temperature=0.7)
+        self.emitter = emitter or ProgressEmitter()
+        self.max_retries = max_retries if max_retries is not None else max(1, self.cfg.llm_max_retries + 1)
 
     async def plan(self, state: ResearchState) -> Dict[str, Any]:
-        await emit_planning_start(state.research_topic)
+        await self.emitter.planning_start(state.research_topic)
         prompt = ChatPromptTemplate.from_messages([
             (
                 "system",
                 PLANNER_SYSTEM_PROMPT.format(
-                    max_queries=config.max_search_queries,
-                    max_sections=config.max_report_sections,
+                    max_queries=self.cfg.max_search_queries,
+                    max_sections=self.cfg.max_report_sections,
                 ),
             ),
             ("human", PLANNER_USER_TEMPLATE),
         ])
 
-        for attempt in range(self.max_retries):
-            try:
-                start_time = time.time()
-                chain = prompt | self.llm
-                input_tokens = estimate_tokens(
-                    f"{state.research_topic} {config.max_search_queries} {config.max_report_sections}"
-                )
-                raw_msg = await _invoke_chain_with_timeout(
-                    chain,
-                    {
-                        "topic": state.research_topic,
-                        "max_queries": config.max_search_queries,
-                        "max_sections": config.max_report_sections,
-                    },
-                    operation="Research planning",
-                )
-                result = _parse_json_object(raw_msg)
-                duration = time.time() - start_time
-                output_tokens = estimate_tokens(str(result))
-
-                raw_queries = result.get("search_queries") or []
-                normalized_queries: List[SearchQuery] = []
-                for sq in raw_queries[: config.max_search_queries]:
-                    if isinstance(sq, dict) and sq.get("query"):
-                        normalized_queries.append(
-                            SearchQuery(
-                                query=str(sq["query"]).strip(),
-                                purpose=str(sq.get("purpose") or "Targeted web search").strip(),
-                            )
+        try:
+            raw_msg, detail = await _run_llm_call(
+                prompt | self.llm,
+                {
+                    "topic": state.research_topic,
+                    "max_queries": self.cfg.max_search_queries,
+                    "max_sections": self.cfg.max_report_sections,
+                },
+                operation="Research planning",
+                agent_name="ResearchPlanner",
+                model_name=self.cfg.model_name,
+                input_text=f"{state.research_topic} {self.cfg.max_search_queries} {self.cfg.max_report_sections}",
+                cfg=self.cfg,
+                max_attempts=self.max_retries,
+            )
+            result = _parse_json_object(raw_msg)
+            normalized_queries: List[SearchQuery] = []
+            for sq in (result.get("search_queries") or [])[: self.cfg.max_search_queries]:
+                if isinstance(sq, dict) and sq.get("query"):
+                    normalized_queries.append(
+                        SearchQuery(
+                            query=str(sq["query"]).strip(),
+                            purpose=str(sq.get("purpose") or "Targeted web search").strip(),
                         )
-                    elif isinstance(sq, str) and sq.strip():
-                        normalized_queries.append(
-                            SearchQuery(query=sq.strip(), purpose="Targeted web search")
-                        )
+                    )
+                elif isinstance(sq, str) and sq.strip():
+                    normalized_queries.append(SearchQuery(query=sq.strip(), purpose="Targeted web search"))
 
-                if not normalized_queries:
-                    raise PlanningError("No search queries generated")
+            if not normalized_queries:
+                raise PlanningError("No search queries generated")
 
-                raw_objectives = [str(o).strip() for o in (result.get("objectives") or []) if str(o).strip()]
-                raw_outline = [str(s).strip() for s in (result.get("report_outline") or []) if str(s).strip()]
-                if not raw_outline:
-                    raise PlanningError("Invalid plan structure returned: missing report_outline")
+            raw_outline = [str(s).strip() for s in (result.get("report_outline") or []) if str(s).strip()]
+            if not raw_outline:
+                raise PlanningError("Invalid plan structure returned: missing report_outline")
 
-                plan = ResearchPlan(
-                    topic=str(result.get("topic") or state.research_topic).strip(),
-                    objectives=(raw_objectives or [f"Analyze {state.research_topic}"])[:5],
-                    search_queries=normalized_queries,
-                    report_outline=raw_outline[: config.max_report_sections],
-                )
-                await emit_planning_complete(len(plan.search_queries), len(plan.report_outline))
+            raw_objectives = [str(o).strip() for o in (result.get("objectives") or []) if str(o).strip()]
+            plan = ResearchPlan(
+                topic=str(result.get("topic") or state.research_topic).strip(),
+                objectives=(raw_objectives or [f"Analyze {state.research_topic}"])[:5],
+                search_queries=normalized_queries,
+                report_outline=raw_outline[: self.cfg.max_report_sections],
+            )
+            await self.emitter.planning_complete(len(plan.search_queries), len(plan.report_outline))
 
-                return {
-                    "plan": plan,
-                    "current_stage": "searching",
-                    "iterations": state.iterations + 1,
-                    "llm_calls": state.llm_calls + 1,
-                    "total_input_tokens": state.total_input_tokens + input_tokens,
-                    "total_output_tokens": state.total_output_tokens + output_tokens,
-                    "llm_call_details": state.llm_call_details
-                    + [{
-                        "agent": "ResearchPlanner",
-                        "operation": "plan",
-                        "model": config.model_name,
-                        "input_tokens": input_tokens,
-                        "output_tokens": output_tokens,
-                        "duration": round(duration, 2),
-                        "attempt": attempt + 1,
-                    }],
-                }
-            except Exception as exc:
-                logger.warning("Planning attempt %d failed: %s", attempt + 1, exc)
-                if _is_fatal_llm_error(exc) or attempt == self.max_retries - 1:
-                    await emit_error(f"Planning failed: {exc}")
-                    return {"error": f"Planning failed: {exc}", "iterations": state.iterations + 1}
-                await asyncio.sleep(2**attempt)
-
-        return {"error": "Planning failed: Maximum retries exceeded", "iterations": state.iterations + 1}
+            return {
+                "plan": plan,
+                "current_stage": "searching",
+                "iterations": state.iterations + 1,
+                "llm_calls": state.llm_calls + 1,
+                "total_input_tokens": state.total_input_tokens + detail["input_tokens"],
+                "total_output_tokens": state.total_output_tokens + detail["output_tokens"],
+                "llm_call_details": state.llm_call_details + [detail],
+            }
+        except DeepResearchError as exc:
+            message = f"Planning failed: {exc}"
+            await self.emitter.error(message)
+            return {"error": message, "error_code": exc.error_code, "iterations": state.iterations + 1}
 
 
 class ResearchSearcher:
-    """Executes parallel web searches, extracts page text, and scores credibility."""
+    """Executes web searches, extracts page text, and enforces credibility thresholds."""
 
     def __init__(
         self,
+        cfg: Optional[ResearchConfig] = None,
+        search_tool: Optional[WebSearchTool] = None,
+        extractor: Optional[ContentExtractor] = None,
         credibility_scorer: Optional[CredibilityScorer] = None,
-        max_retries: int = 3,
-    ):
+        emitter: Optional[ProgressEmitter] = None,
+        max_retries: int = 2,
+    ) -> None:
+        self.cfg = cfg or load_default_config()
+        self.search_tool = search_tool or create_search_tool(self.cfg)
+        self.extractor = extractor or create_content_extractor()
         self.credibility_scorer = credibility_scorer or CredibilityScorer()
+        self.emitter = emitter or ProgressEmitter()
         self.max_retries = max_retries
 
     async def search(self, state: ResearchState) -> Dict[str, Any]:
         if not state.plan:
-            await emit_error("No research plan available")
-            return {"error": "No research plan available"}
+            await self.emitter.error("No research plan available")
+            return {"error": "No research plan available", "error_code": SearchError.error_code}
 
         total_queries = len(state.plan.search_queries)
         for i, query in enumerate(state.plan.search_queries, 1):
-            await emit_search_start(query.query, i, total_queries)
-
-        search_tool = get_search_tool()
-        extractor = get_content_extractor()
+            await self.emitter.search_start(query.query, i, total_queries)
 
         for attempt in range(self.max_retries):
             try:
                 start_time = time.time()
                 results_nested = await asyncio.gather(
-                    *(search_tool.search_async(q.query) for q in state.plan.search_queries),
+                    *(self.search_tool.search_async(q.query) for q in state.plan.search_queries),
                     return_exceptions=True,
                 )
 
                 search_results = []
                 seen_urls = set()
+                query_errors: List[Exception] = []
                 for res_list in results_nested:
-                    if isinstance(res_list, list):
+                    if isinstance(res_list, Exception):
+                        query_errors.append(res_list)
+                    elif isinstance(res_list, list):
                         for item in res_list:
                             if getattr(item, "url", None) and item.url not in seen_urls:
                                 seen_urls.add(item.url)
                                 search_results.append(item)
 
-                max_extract = config.max_search_results_per_query * len(state.plan.search_queries)
+                if not search_results and query_errors:
+                    first_err = query_errors[0]
+                    raise first_err if isinstance(first_err, DeepResearchError) else SearchError(str(first_err))
+                if not search_results:
+                    raise SearchError("Search did not collect any results")
+
+                max_extract = self.cfg.max_search_results_per_query * len(state.plan.search_queries)
                 extracted = await asyncio.gather(
-                    *(extractor.extract_content_async(r.url) for r in search_results[:max_extract]),
+                    *(self.extractor.extract_content_async(r.url) for r in search_results[:max_extract]),
                     return_exceptions=True,
                 )
                 for res, content in zip(search_results[:max_extract], extracted):
@@ -380,20 +358,15 @@ class ResearchSearcher:
 
                 extracted_count = sum(1 for r in search_results if r.content)
                 total_chars = sum(len(r.content) for r in search_results if r.content)
-                await emit_extraction_complete(extracted_count, total_chars)
-
-                if not search_results:
-                    raise SearchError("Search did not collect any results")
+                await self.emitter.extraction_complete(extracted_count, total_chars)
 
                 scored = self.credibility_scorer.score_search_results(search_results)
                 filtered = [
-                    item for item in scored if item["credibility"]["score"] >= config.min_credibility_score
+                    item for item in scored if item["credibility"]["score"] >= self.cfg.min_credibility_score
                 ]
-                if len(filtered) < 2 and len(scored) >= 2:
-                    filtered = scored[: min(len(scored), 3)]
-                elif not filtered:
+                if not filtered:
                     raise SearchError(
-                        f"No search results met the minimum credibility score ({config.min_credibility_score})."
+                        f"No search results met the minimum credibility score ({self.cfg.min_credibility_score}/100)."
                     )
 
                 for q in state.plan.search_queries:
@@ -414,81 +387,77 @@ class ResearchSearcher:
                 }
             except Exception as exc:
                 logger.warning("Search attempt %d failed: %s", attempt + 1, exc)
-                if attempt == self.max_retries - 1:
-                    await emit_error(f"Search failed: {exc}")
-                    return {"error": f"Search failed: {exc}", "iterations": state.iterations + 1}
+                if isinstance(exc, (ConfigurationError, ProviderError)) or attempt == self.max_retries - 1:
+                    code = getattr(exc, "error_code", SearchError.error_code)
+                    message = f"Search failed: {exc}"
+                    await self.emitter.error(message)
+                    return {"error": message, "error_code": code, "iterations": state.iterations + 1}
                 await asyncio.sleep(2**attempt)
 
-        return {"error": "Search failed: Maximum retries exceeded", "iterations": state.iterations + 1}
+        return {"error": "Search failed: Maximum retries exceeded", "error_code": SearchError.error_code, "iterations": state.iterations + 1}
 
 
 class ResearchSynthesizer:
     """Synthesizes collected sources into structured key findings."""
 
-    def __init__(self, llm: Optional[BaseChatModel] = None, max_retries: int = 3):
-        self.llm = llm or get_llm(temperature=0.3, model_override=config.summarization_model)
-        self.max_retries = max_retries
+    def __init__(
+        self,
+        cfg: Optional[ResearchConfig] = None,
+        llm: Optional[BaseChatModel] = None,
+        emitter: Optional[ProgressEmitter] = None,
+        max_retries: Optional[int] = None,
+    ) -> None:
+        self.cfg = cfg or load_default_config()
+        self.llm = llm or build_chat_model(
+            self.cfg,
+            default_temperature=0.3,
+            model_override=self.cfg.summarization_model,
+        )
+        self.emitter = emitter or ProgressEmitter()
+        self.max_retries = max_retries if max_retries is not None else max(1, self.cfg.llm_max_retries + 1)
 
     async def synthesize(self, state: ResearchState) -> Dict[str, Any]:
         if not state.search_results:
-            await emit_error("No search results to synthesize")
-            return {"error": "No search results to synthesize"}
+            await self.emitter.error("No search results to synthesize")
+            return {"error": "No search results to synthesize", "error_code": SynthesisError.error_code}
 
-        await emit_synthesis_start(len(state.search_results))
+        await self.emitter.synthesis_start(len(state.search_results))
+        prompt = ChatPromptTemplate.from_messages([
+            ("system", SYNTHESIZER_SYSTEM_PROMPT),
+            ("human", "{input}"),
+        ])
+        input_message = SYNTHESIZER_USER_TEMPLATE.format(
+            topic=state.research_topic,
+            results=self._format_results_text(state.search_results[:20], state.credibility_scores[:20]),
+        )
 
-        for attempt in range(self.max_retries):
-            try:
-                start_time = time.time()
-                limit = max(5, 20 - attempt * 5)
-                results_slice = state.search_results[:limit]
-                cred_slice = state.credibility_scores[:limit] if state.credibility_scores else []
+        try:
+            raw_msg, detail = await _run_llm_call(
+                prompt | self.llm,
+                {"input": input_message},
+                operation="Research synthesis",
+                agent_name="ResearchSynthesizer",
+                model_name=self.cfg.summarization_model,
+                input_text=input_message,
+                cfg=self.cfg,
+                max_attempts=self.max_retries,
+            )
+            key_findings = self._extract_findings(_extract_message_text(raw_msg))
+            await self.emitter.synthesis_complete(len(key_findings))
 
-                input_message = SYNTHESIZER_USER_TEMPLATE.format(
-                    topic=state.research_topic,
-                    results=self._format_results_text(results_slice, cred_slice),
-                )
-                input_tokens = estimate_tokens(input_message)
-                prompt = ChatPromptTemplate.from_messages([
-                    ("system", SYNTHESIZER_SYSTEM_PROMPT),
-                    ("human", "{input}"),
-                ])
-                chain = prompt | self.llm
-                raw_msg = await _invoke_chain_with_timeout(
-                    chain, {"input": input_message}, operation="Research synthesis"
-                )
-                output_text = _extract_message_text(raw_msg)
-
-                duration = time.time() - start_time
-                output_tokens = estimate_tokens(output_text)
-                key_findings = self._extract_findings(output_text, state.search_results)
-                await emit_synthesis_complete(len(key_findings))
-
-                return {
-                    "key_findings": key_findings,
-                    "current_stage": "reporting",
-                    "iterations": state.iterations + 1,
-                    "llm_calls": state.llm_calls + 1,
-                    "total_input_tokens": state.total_input_tokens + input_tokens,
-                    "total_output_tokens": state.total_output_tokens + output_tokens,
-                    "llm_call_details": state.llm_call_details
-                    + [{
-                        "agent": "ResearchSynthesizer",
-                        "operation": "synthesis",
-                        "model": config.summarization_model,
-                        "input_tokens": input_tokens,
-                        "output_tokens": output_tokens,
-                        "duration": round(duration, 2),
-                        "attempt": attempt + 1,
-                    }],
-                }
-            except Exception as exc:
-                logger.warning("Synthesis attempt %d failed: %s", attempt + 1, exc)
-                if _is_fatal_llm_error(exc) or attempt == self.max_retries - 1:
-                    await emit_error(f"Synthesis failed: {exc}")
-                    return {"error": f"Synthesis failed: {exc}", "iterations": state.iterations + 1}
-                await asyncio.sleep(2**attempt)
-
-        return {"error": "Synthesis failed: Maximum retries exceeded", "iterations": state.iterations + 1}
+            return {
+                "key_findings": key_findings,
+                "current_stage": "reporting",
+                "iterations": state.iterations + 1,
+                "llm_calls": state.llm_calls + 1,
+                "total_input_tokens": state.total_input_tokens + detail["input_tokens"],
+                "total_output_tokens": state.total_output_tokens + detail["output_tokens"],
+                "llm_call_details": state.llm_call_details + [detail],
+            }
+        except DeepResearchError as exc:
+            message = f"Synthesis failed: {exc}"
+            await self.emitter.error(message)
+            return {"error": message, "error_code": exc.error_code, "iterations": state.iterations + 1}
 
     def _format_results_text(self, results: list, credibility_scores: list) -> str:
         lines = []
@@ -496,15 +465,15 @@ class ResearchSynthesizer:
             cred_line = ""
             if i < len(credibility_scores):
                 cred = credibility_scores[i]
-                cred_line = (
-                    f"\nCredibility: {cred.get('level', 'unknown').upper()} "
-                    f"(Score: {cred.get('score', 'N/A')}/100)"
-                )
+                cred_line = f"\nCredibility: {cred.get('level', 'unknown').upper()} (Score: {cred.get('score', 'N/A')}/100)"
             content_line = f"\nContent: {r.content[:300]}..." if r.content else ""
             lines.append(f"[{i + 1}] {r.title}\nURL: {r.url}{cred_line}\nSnippet: {r.snippet}{content_line}")
         return "\n\n".join(lines)
 
-    def _extract_findings(self, output_text: str, search_results: list) -> List[str]:
+    def _extract_findings(self, output_text: str) -> List[str]:
+        if not output_text.strip():
+            raise SynthesisError("Summarization model returned empty synthesis output.")
+
         candidates = []
         fenced = re.search(r"```(?:json)?\s*(\[[\s\S]*?\])\s*```", output_text, re.IGNORECASE)
         if fenced:
@@ -523,15 +492,16 @@ class ResearchSynthesizer:
             except json.JSONDecodeError:
                 continue
 
-        findings = []
-        for line in output_text.splitlines():
-            clean = re.sub(r"^\d+\.\s*", "", line.strip().lstrip("-*>").strip())
-            if len(clean) > 30 and not clean.startswith(("[", "]")):
-                findings.append(clean)
+        findings = [
+            clean
+            for line in output_text.splitlines()
+            if len(clean := re.sub(r"^\d+\.\s*", "", line.strip().lstrip("-*>").strip())) > 30
+            and not clean.startswith(("[", "]"))
+        ]
         if findings:
             return findings[:15]
 
-        return [f"{r.title}: {r.snippet[:100]}..." for r in search_results[:10] if r.snippet]
+        raise SynthesisError("Could not parse structured findings from synthesis response.")
 
 
 class ReportWriter:
@@ -539,120 +509,110 @@ class ReportWriter:
 
     def __init__(
         self,
+        cfg: Optional[ResearchConfig] = None,
         llm: Optional[BaseChatModel] = None,
         citation_formatter: Optional[CitationFormatter] = None,
-        citation_style: str = "apa",
+        emitter: Optional[ProgressEmitter] = None,
         max_retries: int = 2,
-    ):
-        self.llm = llm or get_llm(temperature=0.7)
+    ) -> None:
+        self.cfg = cfg or load_default_config()
+        self.llm = llm or build_chat_model(self.cfg, default_temperature=0.7)
         self.citation_formatter = citation_formatter or CitationFormatter()
-        self.citation_style = citation_style
+        self.emitter = emitter or ProgressEmitter()
         self.max_retries = max_retries
 
     async def write_report(self, state: ResearchState) -> Dict[str, Any]:
         if not state.plan or not state.key_findings:
-            await emit_error("Insufficient data for report generation")
-            return {"error": "Insufficient data for report generation"}
+            await self.emitter.error("Insufficient data for report generation")
+            return {"error": "Insufficient data for report generation", "error_code": ReportGenerationError.error_code}
 
         outline = state.plan.report_outline
         total_sections = len(outline)
-        await emit_writing_start(total_sections)
+        await self.emitter.writing_start(total_sections)
 
         report_llm_calls = 0
         report_input_tokens = 0
         report_output_tokens = 0
         report_call_details: List[Dict[str, Any]] = []
 
-        for attempt in range(self.max_retries):
-            try:
-                report_sections: List[ReportSection] = []
-                batch_size = 4
-                for start_idx in range(1, total_sections + 1, batch_size):
-                    batch_titles = outline[start_idx - 1 : start_idx - 1 + batch_size]
-                    label = (
-                        f"Sections {start_idx}-{start_idx + len(batch_titles) - 1}: {batch_titles[0]}"
-                        if len(batch_titles) > 1
-                        else batch_titles[0]
-                    )
-                    await emit_writing_section(label, start_idx, total_sections)
+        try:
+            report_sections: List[ReportSection] = []
+            for start_idx in range(1, total_sections + 1, 4):
+                batch_titles = outline[start_idx - 1 : start_idx + 3]
+                label = (
+                    f"Sections {start_idx}-{start_idx + len(batch_titles) - 1}: {batch_titles[0]}"
+                    if len(batch_titles) > 1
+                    else batch_titles[0]
+                )
+                await self.emitter.writing_section(label, start_idx, total_sections)
 
-                    batch_map, batch_detail = await self._write_sections_batch(
-                        state.research_topic,
-                        batch_titles,
-                        state.key_findings,
-                        state.search_results,
-                        start_idx,
-                        total_sections,
-                    )
-                    if batch_detail:
+                batch_map, batch_detail = await self._write_sections_batch(
+                    state.research_topic,
+                    batch_titles,
+                    state.key_findings,
+                    state.search_results,
+                    start_idx,
+                    total_sections,
+                )
+                if batch_detail:
+                    report_llm_calls += 1
+                    report_input_tokens += batch_detail["input_tokens"]
+                    report_output_tokens += batch_detail["output_tokens"]
+                    report_call_details.append(batch_detail)
+
+                for offset, title in enumerate(batch_titles):
+                    section = batch_map.get(title)
+                    if section is None:
+                        await self.emitter.writing_section(title, start_idx + offset, total_sections)
+                        section, sec_detail = await self._write_section(
+                            state.research_topic,
+                            title,
+                            state.key_findings,
+                            state.search_results,
+                            start_idx + offset,
+                            total_sections,
+                        )
                         report_llm_calls += 1
-                        report_input_tokens += batch_detail["input_tokens"]
-                        report_output_tokens += batch_detail["output_tokens"]
-                        report_call_details.append(batch_detail)
+                        report_input_tokens += sec_detail["input_tokens"]
+                        report_output_tokens += sec_detail["output_tokens"]
+                        report_call_details.append(sec_detail)
+                    report_sections.append(section)
 
-                    for offset, title in enumerate(batch_titles):
-                        section = batch_map.get(title)
-                        if section is None:
-                            await emit_writing_section(title, start_idx + offset, total_sections)
-                            section, sec_detail = await self._write_section(
-                                state.research_topic,
-                                title,
-                                state.key_findings,
-                                state.search_results,
-                                start_idx + offset,
-                                total_sections,
-                            )
-                            if sec_detail:
-                                report_llm_calls += 1
-                                report_input_tokens += sec_detail["input_tokens"]
-                                report_output_tokens += sec_detail["output_tokens"]
-                                report_call_details.append(sec_detail)
-                        if section:
-                            report_sections.append(section)
-
-                if not report_sections:
-                    raise ReportGenerationError("No report sections generated")
-
-                temp_state = ResearchState(
-                    research_topic=state.research_topic,
-                    plan=state.plan,
-                    report_sections=report_sections,
+            temp_state = ResearchState(
+                research_topic=state.research_topic,
+                plan=state.plan,
+                report_sections=report_sections,
+                search_results=state.search_results,
+            )
+            final_report, had_inline_refs = self._compile_report(temp_state)
+            if had_inline_refs and state.search_results:
+                final_report = self.citation_formatter.update_report_citations(
+                    final_report,
+                    style=self.cfg.citation_style,
                     search_results=state.search_results,
                 )
-                final_report = self._compile_report(temp_state)
-                if state.search_results:
-                    final_report = self.citation_formatter.update_report_citations(
-                        final_report, style=self.citation_style, search_results=state.search_results
-                    )
-                if state.credibility_scores:
-                    high_count = sum(1 for s in state.credibility_scores if s.get("level") == "high")
-                    if high_count:
-                        final_report += (
-                            f"\n\n---\n\n**Note:** {high_count} high-credibility sources "
-                            "were prioritized in this research."
-                        )
-                if len(final_report) < 500:
-                    raise ReportGenerationError("Report too short - insufficient content")
+            high_count = sum(1 for s in state.credibility_scores if s.get("level") == "high")
+            if high_count:
+                final_report += f"\n\n---\n\n**Note:** {high_count} high-credibility sources were prioritized in this research."
 
-                await emit_writing_complete(len(final_report))
-                return {
-                    "report_sections": report_sections,
-                    "final_report": final_report,
-                    "current_stage": "complete",
-                    "iterations": state.iterations + 1,
-                    "llm_calls": state.llm_calls + report_llm_calls,
-                    "total_input_tokens": state.total_input_tokens + report_input_tokens,
-                    "total_output_tokens": state.total_output_tokens + report_output_tokens,
-                    "llm_call_details": state.llm_call_details + report_call_details,
-                }
-            except Exception as exc:
-                logger.warning("Report attempt %d failed: %s", attempt + 1, exc)
-                if _is_fatal_llm_error(exc) or attempt == self.max_retries - 1:
-                    await emit_error(f"Report generation failed: {exc}")
-                    return {"error": f"Report writing failed: {exc}", "iterations": state.iterations + 1}
-                await asyncio.sleep(2**attempt)
+            if len(final_report) < 500:
+                raise ReportGenerationError("Report too short - insufficient content")
 
-        return {"error": "Report generation failed: Maximum retries exceeded", "iterations": state.iterations + 1}
+            await self.emitter.writing_complete(len(final_report))
+            return {
+                "report_sections": report_sections,
+                "final_report": final_report,
+                "current_stage": "complete",
+                "iterations": state.iterations + 1,
+                "llm_calls": state.llm_calls + report_llm_calls,
+                "total_input_tokens": state.total_input_tokens + report_input_tokens,
+                "total_output_tokens": state.total_output_tokens + report_output_tokens,
+                "llm_call_details": state.llm_call_details + report_call_details,
+            }
+        except DeepResearchError as exc:
+            message = f"Report generation failed: {exc}"
+            await self.emitter.error(message)
+            return {"error": message, "error_code": exc.error_code, "iterations": state.iterations + 1}
 
     def _sources_context(self, search_results: List) -> str:
         if not search_results:
@@ -662,12 +622,11 @@ class ReportWriter:
         )
 
     def _extract_source_urls(self, content: str, search_results: List) -> List[str]:
-        urls = []
-        for cite_num in set(re.findall(r"\[(\d+)\]", content)):
-            idx = int(cite_num) - 1
-            if 0 <= idx < len(search_results):
-                urls.append(search_results[idx].url)
-        return urls
+        return [
+            search_results[int(cite_num) - 1].url
+            for cite_num in set(re.findall(r"\[(\d+)\]", content))
+            if 0 <= int(cite_num) - 1 < len(search_results)
+        ]
 
     async def _write_sections_batch(
         self,
@@ -677,74 +636,55 @@ class ReportWriter:
         search_results: List,
         start_idx: int,
         total_sections: int,
-    ) -> tuple[Dict[str, Optional[ReportSection]], Optional[Dict[str, Any]]]:
+    ) -> Tuple[Dict[str, ReportSection], Optional[Dict[str, Any]]]:
         if len(section_titles) <= 1:
             return {}, None
 
         prompt = ChatPromptTemplate.from_messages([
-            ("system", WRITER_SYSTEM_PROMPT.format(min_words=config.min_section_words)),
+            ("system", WRITER_SYSTEM_PROMPT.format(min_words=self.cfg.min_section_words)),
             ("human", "{input}"),
         ])
         input_message = WRITER_BATCH_USER_TEMPLATE.format(
             topic=topic,
-            min_words=config.min_section_words,
+            min_words=self.cfg.min_section_words,
             findings="\n".join(f"- {f}" for f in findings),
             sources_context=self._sources_context(search_results),
             sections_list="\n".join(f"- {t}" for t in section_titles),
         )
-        input_tokens = estimate_tokens(input_message)
-        chain = prompt | self.llm
-
-        for attempt in range(2):
-            try:
-                start_time = time.time()
-                raw = await _invoke_chain_with_timeout(
-                    chain,
-                    {"input": input_message},
-                    operation=f"Writing sections {start_idx}-{start_idx + len(section_titles) - 1}",
-                )
-                raw_text = _extract_message_text(raw)
-                detail = {
-                    "agent": "ReportWriter",
-                    "operation": f"write_batch_{start_idx}_{start_idx + len(section_titles) - 1}",
-                    "model": config.model_name,
-                    "input_tokens": input_tokens,
-                    "output_tokens": estimate_tokens(raw_text),
-                    "duration": round(time.time() - start_time, 2),
-                }
-                return self._parse_batch_sections(raw_text, section_titles, search_results), detail
-            except Exception as exc:
-                if _is_fatal_llm_error(exc):
-                    raise
-                if attempt == 1:
-                    logger.warning("Batch write failed (%s); falling back to per-section writes", exc)
-                    return {}, None
-                delay = 8.0 if _is_rate_limit_error(exc) else 2.0
-                await emit_writing_section(
-                    f"Retrying sections {start_idx}-{start_idx + len(section_titles) - 1}",
-                    start_idx,
-                    total_sections,
-                )
-                await asyncio.sleep(delay)
-
-        return {}, None
+        label = f"Sections {start_idx}-{start_idx + len(section_titles) - 1}"
+        try:
+            raw, detail = await _run_llm_call(
+                prompt | self.llm,
+                {"input": input_message},
+                operation=f"Writing {label}",
+                agent_name="ReportWriter",
+                model_name=self.cfg.model_name,
+                input_text=input_message,
+                cfg=self.cfg,
+                max_attempts=self.max_retries,
+                on_retry=lambda: self.emitter.writing_section(f"Retrying {label}", start_idx, total_sections),
+            )
+            return self._parse_batch_sections(_extract_message_text(raw), section_titles, search_results), detail
+        except DeepResearchError as exc:
+            if isinstance(exc, ConfigurationError) or (isinstance(exc, ProviderError) and exc.status_code in (400, 401, 402, 403, 404)):
+                raise
+            logger.warning("Batch write failed (%s); falling back to per-section writes", exc)
+            return {}, None
 
     def _parse_batch_sections(
         self, raw_output: str, section_titles: List[str], search_results: List
-    ) -> Dict[str, Optional[ReportSection]]:
+    ) -> Dict[str, ReportSection]:
         pattern = re.compile(r"(?:^|\n)[#*\s]*<<<SECTION:\s*(.+?)\s*>>>[*#\s]*")
         matches = list(pattern.finditer(raw_output))
         if not matches:
             return {}
 
-        norm_map = {t.strip().lower(): t for t in section_titles}
-        parsed: Dict[str, Optional[ReportSection]] = {}
+        norm_map = {re.sub(r"\s+", " ", t.strip().lower()): t for t in section_titles}
+        parsed: Dict[str, ReportSection] = {}
         for idx, match in enumerate(matches):
             end = matches[idx + 1].start() if idx + 1 < len(matches) else len(raw_output)
             body = raw_output[match.end() : end].strip()
-            target = norm_map.get(match.group(1).strip().lower())
-            if target is None and idx < len(section_titles) and section_titles[idx] not in parsed:
-                target = section_titles[idx]
+            target = norm_map.get(re.sub(r"\s+", " ", match.group(1).strip().lower()))
             if target and len(body) >= 50:
                 parsed[target] = ReportSection(
                     title=target,
@@ -759,65 +699,44 @@ class ReportWriter:
         section_title: str,
         findings: List[str],
         search_results: List,
-        section_idx: Optional[int] = None,
-        total_sections: Optional[int] = None,
-    ) -> tuple[Optional[ReportSection], Optional[Dict[str, Any]]]:
+        section_idx: int,
+        total_sections: int,
+    ) -> Tuple[ReportSection, Dict[str, Any]]:
         prompt = ChatPromptTemplate.from_messages([
-            ("system", WRITER_SYSTEM_PROMPT.format(min_words=config.min_section_words)),
+            ("system", WRITER_SYSTEM_PROMPT.format(min_words=self.cfg.min_section_words)),
             ("human", "{input}"),
         ])
         input_message = WRITER_USER_TEMPLATE.format(
             topic=topic,
             section_title=section_title,
-            min_words=config.min_section_words,
+            min_words=self.cfg.min_section_words,
             findings="\n".join(f"- {f}" for f in findings),
             sources_context=self._sources_context(search_results),
         )
-        input_tokens = estimate_tokens(input_message)
-        chain = prompt | self.llm
+        raw, detail = await _run_llm_call(
+            prompt | self.llm,
+            {"input": input_message},
+            operation=f"Writing section '{section_title}'",
+            agent_name="ReportWriter",
+            model_name=self.cfg.model_name,
+            input_text=input_message,
+            cfg=self.cfg,
+            max_attempts=self.max_retries,
+            on_retry=lambda: self.emitter.writing_section(f"Retrying {section_title}", section_idx, total_sections),
+        )
+        content = _extract_message_text(raw)
+        if len(content.strip()) < 50:
+            raise ReportGenerationError(f"Generated content for section '{section_title}' was empty or too short.")
+        return (
+            ReportSection(
+                title=section_title,
+                content=content,
+                sources=self._extract_source_urls(content, search_results),
+            ),
+            detail,
+        )
 
-        for attempt in range(2):
-            try:
-                start_time = time.time()
-                raw = await _invoke_chain_with_timeout(
-                    chain, {"input": input_message}, operation=f"Writing section '{section_title}'"
-                )
-                content = _extract_message_text(raw)
-                detail = {
-                    "agent": "ReportWriter",
-                    "operation": f"write_section_{section_title[:30]}",
-                    "model": config.model_name,
-                    "input_tokens": input_tokens,
-                    "output_tokens": estimate_tokens(content),
-                    "duration": round(time.time() - start_time, 2),
-                }
-                if len(content.strip()) < 50:
-                    if not findings:
-                        return None, None
-                    content = "\n\n" + "\n".join(findings[:3]) + "\n\n"
-
-                return (
-                    ReportSection(
-                        title=section_title,
-                        content=content,
-                        sources=self._extract_source_urls(content, search_results),
-                    ),
-                    detail,
-                )
-            except Exception as exc:
-                if _is_fatal_llm_error(exc):
-                    raise
-                if attempt == 1:
-                    logger.error("Error writing section '%s': %s", section_title, exc)
-                    return None, None
-                delay = 8.0 if _is_rate_limit_error(exc) else 2.0
-                if section_idx is not None and total_sections is not None:
-                    await emit_writing_section(f"Retrying {section_title}", section_idx, total_sections)
-                await asyncio.sleep(delay)
-
-        return None, None
-
-    def _compile_report(self, state: ResearchState) -> str:
+    def _compile_report(self, state: ResearchState) -> Tuple[str, bool]:
         search_results = state.search_results or []
         report_sections = state.report_sections or []
 
@@ -868,9 +787,9 @@ class ReportWriter:
                     "mla": self.citation_formatter.format_mla,
                     "chicago": self.citation_formatter.format_chicago,
                     "ieee": self.citation_formatter.format_ieee,
-                }.get(self.citation_style.lower(), self.citation_formatter.format_apa)
+                }[self.cfg.citation_style.lower()]
                 parts.extend(f"{i}. {fmt(url, title)}\n" for i, (url, title) in enumerate(source_info[:30], 1))
             else:
                 parts.append("*No sources were available for this research.*\n")
 
-        return "".join(parts)
+        return "".join(parts), has_refs

@@ -1,4 +1,4 @@
-"""FastAPI backend for VeritasAI Deep Research Web UI."""
+"""Stateless, concurrent FastAPI backend for VeritasAI."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ import json
 import logging
 import os
 from pathlib import Path
-import tempfile
 import traceback
 from typing import Any, Dict, List, Literal, Optional
 
@@ -19,18 +18,26 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from src.callbacks import ProgressUpdate, ResearchStage, progress_callback
-from src.config import config
-from src.graph import create_research_graph
+from src.callbacks import ProgressEmitter, ProgressUpdate, ResearchStage
+from src.config import ResearchConfig, load_default_config
+from src.exceptions import ConfigurationError, DeepResearchError
+from src.graph import build_run_cache_key, create_research_graph
+from src.providers import validate_run_config
 from src.state import ResearchState
 from src.utils.cache import ResearchCache
 from src.utils.exports import ReportExporter
-from src.utils.web_utils import refresh_search_tools
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 FRONTEND_DIST_DIR = Path("frontend/dist")
+SECRET_FIELDS = frozenset({
+    "anthropic_api_key",
+    "google_api_key",
+    "openai_api_key",
+    "groq_api_key",
+    "tavily_api_key",
+})
 
 app = FastAPI(title="VeritasAI API", version="1.0.0")
 
@@ -53,23 +60,33 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Serialize runs because progress_callback and config are process-level singletons.
-_research_lock = asyncio.Lock()
-
 
 class ResearchRequest(BaseModel):
+    """Per-request research configuration overrides validated through ResearchConfig."""
+
     topic: str = Field(..., min_length=2, max_length=1000)
-    max_search_queries: Optional[int] = Field(default=None, ge=1, le=10)
-    max_search_results_per_query: Optional[int] = Field(default=None, ge=1, le=15)
-    max_report_sections: Optional[int] = Field(default=None, ge=1, le=15)
-    min_credibility_score: Optional[int] = Field(default=None, ge=0, le=100)
-    citation_style: Optional[Literal["apa", "mla", "chicago", "ieee"]] = None
     use_cache: bool = True
-    model_provider: Optional[Literal["anthropic", "openai", "gemini", "groq"]] = None
-    model_name: Optional[str] = Field(default=None, min_length=1, max_length=200)
-    summarization_model: Optional[str] = Field(default=None, min_length=1, max_length=200)
-    reasoning_effort: Optional[Literal["low", "medium", "high", "xhigh"]] = None
-    search_provider: Optional[Literal["duckduckgo", "tavily"]] = None
+
+    model_provider: Optional[str] = None
+    model_name: Optional[str] = None
+    summarization_model: Optional[str] = None
+    reasoning_effort: Optional[str] = None
+    temperature: Optional[float] = None
+    max_tokens: Optional[int] = None
+    openai_base_url: Optional[str] = None
+
+    search_provider: Optional[str] = None
+    max_search_queries: Optional[int] = None
+    max_search_results_per_query: Optional[int] = None
+    min_credibility_score: Optional[int] = None
+    max_report_sections: Optional[int] = None
+    min_section_words: Optional[int] = None
+    citation_style: Optional[str] = None
+
+    llm_request_timeout: Optional[float] = None
+    llm_max_retries: Optional[int] = None
+    research_timeout: Optional[float] = None
+
     anthropic_api_key: Optional[str] = None
     google_api_key: Optional[str] = None
     openai_api_key: Optional[str] = None
@@ -93,19 +110,15 @@ def _serialize(item: Any) -> Any:
     return item
 
 
-def _safe_config_snapshot() -> Dict[str, Any]:
-    return {
-        "model_provider": config.model_provider,
-        "model_name": config.model_name,
-        "summarization_model": config.summarization_model,
-        "reasoning_effort": config.reasoning_effort,
-        "search_provider": config.search_provider,
-        "max_search_queries": config.max_search_queries,
-        "max_search_results_per_query": config.max_search_results_per_query,
-        "min_credibility_score": config.min_credibility_score,
-        "max_report_sections": config.max_report_sections,
-        "citation_style": config.citation_style,
-    }
+def _build_request_config(request: ResearchRequest, base_cfg: Optional[ResearchConfig] = None) -> ResearchConfig:
+    """Create an isolated ResearchConfig for a single HTTP request (BYOK for secrets)."""
+    defaults = base_cfg or load_default_config()
+    overrides = request.model_dump(exclude={"topic", "use_cache"}, exclude_none=True)
+    # Enforce per-request secrets: web clients must supply their own API keys.
+    for secret_name in SECRET_FIELDS:
+        raw_secret = getattr(request, secret_name)
+        overrides[secret_name] = raw_secret.strip() if isinstance(raw_secret, str) else ""
+    return defaults.with_overrides(overrides)
 
 
 def _build_completion_payload(
@@ -174,17 +187,17 @@ def _sse_event(payload: Dict[str, Any]) -> str:
 
 @app.get("/api/health")
 async def health_check() -> Dict[str, Any]:
+    cfg = load_default_config()
     return {
         "status": "ok",
-        "busy": _research_lock.locked(),
-        "provider": config.model_provider,
-        "model": config.model_name,
+        "provider": cfg.model_provider,
+        "model": cfg.model_name,
     }
 
 
 @app.get("/api/config")
 async def get_config() -> Dict[str, Any]:
-    return _safe_config_snapshot()
+    return load_default_config().to_public_snapshot()
 
 
 @app.post("/api/export")
@@ -193,21 +206,13 @@ async def export_on_demand(payload: ExportRequest) -> Response:
     safe_title = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in (payload.title or "report"))
     safe_title = safe_title[:40].strip("_") or "veritas_report"
 
-    if fmt == "markdown":
-        return Response(
-            content=payload.content,
-            media_type="text/markdown; charset=utf-8",
-            headers={"Content-Disposition": f'attachment; filename="{safe_title}.md"'},
-        )
-
-    exporter = ReportExporter()
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        tmp_base = Path(tmp_dir) / f"{safe_title}_{datetime.now().strftime('%H%M%S%f')}"
-        generated = exporter.export(payload.content, tmp_base, format=fmt)
-        rendered = generated.read_text(encoding="utf-8")
-
-    ext = "html" if fmt == "html" else "txt"
-    mime = "text/html; charset=utf-8" if fmt == "html" else "text/plain; charset=utf-8"
+    rendered = ReportExporter().render(payload.content, format=fmt)
+    ext = "html" if fmt == "html" else "txt" if fmt == "txt" else "md"
+    mime = {
+        "md": "text/markdown; charset=utf-8",
+        "html": "text/html; charset=utf-8",
+        "txt": "text/plain; charset=utf-8",
+    }[ext]
     return Response(
         content=rendered,
         media_type=mime,
@@ -220,188 +225,146 @@ async def stream_research(http_request: Request, request: ResearchRequest) -> St
     topic = request.topic.strip()
     if not topic:
         raise HTTPException(status_code=400, detail="Research topic cannot be empty.")
-    if _research_lock.locked():
+
+    try:
+        run_cfg = _build_request_config(request)
+        validate_run_config(run_cfg)
+    except ConfigurationError as exc:
         raise HTTPException(
-            status_code=409,
-            detail="Another research task is currently running. Please wait for it to finish.",
-        )
+            status_code=400,
+            detail={"code": exc.error_code, "message": str(exc)},
+        ) from exc
 
     async def event_generator():
-        async with _research_lock:
-            started_at = datetime.now()
-            override_fields = (
-                "max_search_queries",
-                "max_search_results_per_query",
-                "max_report_sections",
-                "min_credibility_score",
-                "citation_style",
-                "model_provider",
-                "model_name",
-                "summarization_model",
-                "reasoning_effort",
-                "search_provider",
-                "anthropic_api_key",
-                "google_api_key",
-                "openai_api_key",
-                "groq_api_key",
-                "tavily_api_key",
-            )
-            secret_fields = {"anthropic_api_key", "google_api_key", "openai_api_key", "groq_api_key", "tavily_api_key"}
-            previous = {name: getattr(config, name) for name in override_fields}
-            applied_override = False
-            for name in override_fields:
-                val = getattr(request, name)
-                if name in secret_fields:
-                    setattr(config, name, val.strip() if isinstance(val, str) else "")
-                    applied_override = True
-                    continue
-                if val is None:
-                    continue
-                setattr(config, name, val.strip() if isinstance(val, str) else val)
-                applied_override = True
-            if applied_override:
-                refresh_search_tools()
+        started_at = datetime.now()
+        queue: asyncio.Queue[Optional[Dict[str, Any]]] = asyncio.Queue()
 
-            queue: asyncio.Queue[Optional[Dict[str, Any]]] = asyncio.Queue()
-            task: Optional[asyncio.Task[Dict[str, Any]]] = None
+        async def on_progress(update: ProgressUpdate) -> None:
+            await queue.put(update.to_sse_dict())
 
-            async def on_progress(update: ProgressUpdate) -> None:
-                await queue.put({
-                    "type": "progress",
-                    "stage": update.stage.value,
-                    "message": update.message,
-                    "details": update.details,
-                    "progress_pct": update.progress_pct,
-                    "metadata": update.metadata,
-                    "timestamp": update.timestamp.isoformat(),
-                })
+        emitter = ProgressEmitter(listener=on_progress)
+        task: Optional[asyncio.Task[Dict[str, Any]]] = None
 
-            try:
-                yield _sse_event({
-                    "type": "init",
-                    "topic": topic,
-                    "started_at": started_at.isoformat(),
-                    "config": _safe_config_snapshot(),
-                })
+        try:
+            yield _sse_event({
+                "type": "init",
+                "topic": topic,
+                "started_at": started_at.isoformat(),
+                "config": run_cfg.to_public_snapshot(),
+            })
 
-                try:
-                    await asyncio.to_thread(config.validate_config)
-                except ValueError as exc:
-                    yield _sse_event({"type": "error", "message": str(exc)})
+            cache = ResearchCache()
+            cache_key = build_run_cache_key(topic, run_cfg)
+            if request.use_cache:
+                cached = cache.get(cache_key)
+                if cached and cached.get("final_report"):
+                    yield _sse_event({
+                        "type": "progress",
+                        "stage": ResearchStage.COMPLETE.value,
+                        "message": "Loaded from 7-day research cache",
+                        "details": f"Topic: {topic}",
+                        "progress_pct": 100,
+                        "timestamp": datetime.now().isoformat(),
+                    })
+                    elapsed = (datetime.now() - started_at).total_seconds()
+                    yield _sse_event(_build_completion_payload(topic, cached, elapsed, from_cache=True))
                     return
 
-                cache = ResearchCache()
-                cache_key = (
-                    f"{topic}::p={config.model_provider}::m={config.model_name}"
-                    f"::q={config.max_search_queries}"
-                    f"::r={config.max_search_results_per_query}"
-                    f"::s={config.max_report_sections}"
-                    f"::c={config.min_credibility_score}"
-                    f"::cite={config.citation_style}"
-                    f"::sp={config.search_provider}"
-                )
-                if request.use_cache:
-                    cached = cache.get(cache_key)
-                    if cached and cached.get("final_report"):
-                        yield _sse_event({
-                            "type": "progress",
-                            "stage": ResearchStage.COMPLETE.value,
-                            "message": "Loaded from 7-day research cache",
-                            "details": f"Topic: {topic}",
-                            "progress_pct": 100,
-                            "timestamp": datetime.now().isoformat(),
-                        })
-                        elapsed = (datetime.now() - started_at).total_seconds()
-                        yield _sse_event(
-                            _build_completion_payload(topic, cached, elapsed, from_cache=True)
-                        )
-                        return
+            async def run_graph() -> Dict[str, Any]:
+                timeout_s = float(run_cfg.research_timeout)
+                try:
+                    graph = create_research_graph(run_cfg, emitter=emitter)
+                    return await asyncio.wait_for(
+                        graph.ainvoke(ResearchState(research_topic=topic)),
+                        timeout=timeout_s,
+                    )
+                except asyncio.TimeoutError:
+                    return {
+                        "error": (
+                            f"Research timed out after {int(timeout_s)}s. "
+                            "Try reducing report sections or increasing research_timeout."
+                        ),
+                        "error_code": "timeout_error",
+                    }
 
-                progress_callback.register_async(on_progress)
+            task = asyncio.create_task(run_graph())
+            idle_ticks = 0
 
-                async def run_graph() -> Dict[str, Any]:
-                    timeout_s = max(float(config.research_timeout), 60.0)
-                    try:
-                        return await asyncio.wait_for(
-                            create_research_graph().ainvoke(ResearchState(research_topic=topic)),
-                            timeout=timeout_s,
-                        )
-                    except asyncio.TimeoutError:
-                        return {
-                            "error": (
-                                f"Research timed out after {int(timeout_s)}s. "
-                                "Try reducing report sections or switching to a faster model."
-                            )
-                        }
-
-                task = asyncio.create_task(run_graph())
-                idle_ticks = 0
-
-                while not task.done():
-                    if await http_request.is_disconnected():
-                        task.cancel()
-                        return
-                    try:
-                        item = await asyncio.wait_for(queue.get(), timeout=5.0)
-                        idle_ticks = 0
-                        if item is not None:
-                            yield _sse_event(item)
-                    except asyncio.TimeoutError:
-                        idle_ticks += 1
-                        if idle_ticks >= 3:
-                            idle_ticks = 0
-                            yield ": keepalive\n\n"
-
-                while not queue.empty():
-                    item = queue.get_nowait()
+            while not task.done():
+                if await http_request.is_disconnected():
+                    task.cancel()
+                    return
+                try:
+                    item = await asyncio.wait_for(queue.get(), timeout=5.0)
+                    idle_ticks = 0
                     if item is not None:
                         yield _sse_event(item)
+                except asyncio.TimeoutError:
+                    idle_ticks += 1
+                    if idle_ticks >= 3:
+                        idle_ticks = 0
+                        yield ": keepalive\n\n"
 
-                final_state = await task
-                if final_state.get("error"):
-                    yield _sse_event({"type": "error", "message": str(final_state["error"])})
-                    return
+            while not queue.empty():
+                item = queue.get_nowait()
+                if item is not None:
+                    yield _sse_event(item)
 
-                report = final_state.get("final_report")
-                if not report:
-                    yield _sse_event({
-                        "type": "error",
-                        "message": "Research completed without generating a final report.",
-                    })
-                    return
-
-                if request.use_cache:
-                    cache.set(cache_key, _serialize(final_state))
-
-                elapsed = (datetime.now() - started_at).total_seconds()
-                unique_urls = {
-                    getattr(r, "url", None) if not isinstance(r, dict) else r.get("url")
-                    for r in final_state.get("search_results", [])
-                }
-                unique_urls.discard(None)
-
+            final_state = await task
+            if final_state.get("error"):
                 yield _sse_event({
-                    "type": "progress",
-                    "stage": ResearchStage.COMPLETE.value,
-                    "message": "Research complete",
-                    "details": f"{len(unique_urls)} sources analyzed",
-                    "progress_pct": 100,
-                    "timestamp": datetime.now().isoformat(),
+                    "type": "error",
+                    "code": final_state.get("error_code", "research_error"),
+                    "message": str(final_state["error"]),
                 })
-                yield _sse_event(_build_completion_payload(topic, final_state, elapsed))
-            except Exception as exc:
-                logger.error("Research stream error: %s\n%s", exc, traceback.format_exc())
-                yield _sse_event({"type": "error", "message": str(exc)})
-            finally:
-                if task is not None and not task.done():
-                    task.cancel()
-                    with suppress(asyncio.CancelledError, Exception):
-                        await task
-                progress_callback.unregister(on_progress)
-                if applied_override:
-                    for name, prev in previous.items():
-                        setattr(config, name, prev)
-                    refresh_search_tools()
+                return
+
+            report = final_state.get("final_report")
+            if not report:
+                yield _sse_event({
+                    "type": "error",
+                    "code": "report_generation_error",
+                    "message": "Research completed without generating a final report.",
+                })
+                return
+
+            if request.use_cache:
+                cache.set(cache_key, _serialize(final_state))
+
+            elapsed = (datetime.now() - started_at).total_seconds()
+            unique_urls = {
+                getattr(r, "url", None) if not isinstance(r, dict) else r.get("url")
+                for r in final_state.get("search_results", [])
+            }
+            unique_urls.discard(None)
+
+            yield _sse_event({
+                "type": "progress",
+                "stage": ResearchStage.COMPLETE.value,
+                "message": "Research complete",
+                "details": f"{len(unique_urls)} sources analyzed",
+                "progress_pct": 100,
+                "timestamp": datetime.now().isoformat(),
+            })
+            yield _sse_event(_build_completion_payload(topic, final_state, elapsed))
+        except DeepResearchError as exc:
+            yield _sse_event({
+                "type": "error",
+                "code": exc.error_code,
+                "message": str(exc),
+            })
+        except Exception as exc:
+            logger.error("Unhandled research stream error: %s\n%s", exc, traceback.format_exc())
+            yield _sse_event({
+                "type": "error",
+                "code": "internal_error",
+                "message": str(exc),
+            })
+        finally:
+            if task is not None and not task.done():
+                task.cancel()
+                with suppress(asyncio.CancelledError, Exception):
+                    await task
 
     return StreamingResponse(
         event_generator(),

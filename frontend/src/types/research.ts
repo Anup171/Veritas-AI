@@ -7,12 +7,16 @@ export interface AppConfig {
   model_provider: ModelProvider;
   model_name: string;
   summarization_model: string;
-  reasoning_effort: ReasoningEffort;
+  reasoning_effort?: ReasoningEffort | null;
+  temperature?: number | null;
+  max_tokens?: number | null;
+  openai_base_url?: string;
   search_provider: SearchProvider;
   max_search_queries: number;
   max_search_results_per_query: number;
   min_credibility_score: number;
   max_report_sections: number;
+  min_section_words?: number;
   citation_style: CitationStyle;
 }
 
@@ -21,8 +25,15 @@ export interface UserSettings {
   model_name?: string;
   summarization_model?: string;
   reasoning_effort?: ReasoningEffort;
+  temperature?: number;
+  max_tokens?: number;
+  openai_base_url?: string;
   search_provider?: SearchProvider;
+  min_section_words?: number;
   citation_style?: CitationStyle;
+  llm_request_timeout?: number;
+  llm_max_retries?: number;
+  research_timeout?: number;
   anthropic_api_key?: string;
   google_api_key?: string;
   openai_api_key?: string;
@@ -92,10 +103,6 @@ export interface ResearchMetrics {
   total_tokens: number;
 }
 
-export interface ExportFiles {
-  md_filename?: string;
-}
-
 export interface ResearchResult {
   topic: string;
   from_cache?: boolean;
@@ -105,7 +112,6 @@ export interface ResearchResult {
   key_findings: string[];
   sources: SourceItem[];
   metrics: ResearchMetrics;
-  files: ExportFiles;
 }
 
 export interface HistoryItem {

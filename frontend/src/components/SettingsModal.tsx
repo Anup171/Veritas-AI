@@ -7,7 +7,7 @@ import {
   Globe,
   RotateCcw,
 } from "lucide-react";
-import { Button, Dialog, Input, Label, cn } from "@/components/ui";
+import { Button, Dialog, Input, Label, cn, useDismissable } from "@/components/ui";
 import { EffortSelector } from "@/components/EffortSelector";
 import type {
   AppConfig,
@@ -168,6 +168,32 @@ const MODEL_LABELS = new Map<string, string>(
   PROVIDERS.flatMap((p) => p.models.map((m) => [m.id, m.label] as const))
 );
 
+export function getSupportedEfforts(
+  provider: ModelProvider,
+  modelName: string
+): ReasoningEffort[] {
+  const lower = modelName.trim().toLowerCase();
+  if (provider === "anthropic") return [];
+  if (provider === "openai") {
+    return lower.startsWith("gpt-5") ||
+      lower.startsWith("gpt-6") ||
+      lower.startsWith("o1") ||
+      lower.startsWith("o3") ||
+      lower.startsWith("o4")
+      ? ["low", "medium", "high", "xhigh"]
+      : [];
+  }
+  if (provider === "groq") {
+    if (lower.includes("gpt-oss")) return ["low", "medium", "high"];
+    if (lower.includes("qwen3")) return ["low", "medium", "high", "xhigh"];
+    return [];
+  }
+  if (provider === "gemini") {
+    return lower.includes("gemini-3") ? ["low", "medium", "high", "xhigh"] : [];
+  }
+  return [];
+}
+
 export function formatModelLabel(modelId: string): string {
   const known = MODEL_LABELS.get(modelId);
   if (known) return known;
@@ -192,23 +218,8 @@ function ModelPicker({
   const [open, setOpen] = React.useState(false);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
 
-  React.useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
+  const closePicker = React.useCallback(() => setOpen(false), []);
+  useDismissable(containerRef, open, closePicker);
 
   const activePreset = presets.find((m) => m.id === value);
 
@@ -367,11 +378,17 @@ export function SettingsModal({
     const meta = PROVIDERS.find((p) => p.id === prov) ?? PROVIDERS[0];
     setModelProvider(prov);
     const savedPrimary = userSettings.model_name ?? serverConfig?.model_name ?? meta.models[0].id;
-    const savedSum = userSettings.summarization_model ?? serverConfig?.summarization_model ?? meta.defaultFastModel;
-    const validPrimary = meta.models.some((m) => m.id === savedPrimary) ? savedPrimary : meta.models[0].id;
-    const validSum = meta.models.some((m) => m.id === savedSum) ? savedSum : meta.defaultFastModel;
-    setModelName(validPrimary);
-    setSummarizationModel(validSum);
+    const savedSum =
+      userSettings.summarization_model ?? serverConfig?.summarization_model ?? meta.defaultFastModel;
+    // Preserve custom user/env model IDs unless they belong to a different provider preset list.
+    const belongsToOtherProvider = PROVIDERS.some(
+      (p) => p.id !== prov && p.models.some((m) => m.id === savedPrimary)
+    );
+    const sumBelongsToOtherProvider = PROVIDERS.some(
+      (p) => p.id !== prov && p.models.some((m) => m.id === savedSum)
+    );
+    setModelName(belongsToOtherProvider ? meta.models[0].id : savedPrimary);
+    setSummarizationModel(sumBelongsToOtherProvider ? meta.defaultFastModel : savedSum);
     setReasoningEffort(userSettings.reasoning_effort ?? serverConfig?.reasoning_effort ?? "low");
     setSearchProvider(userSettings.search_provider ?? serverConfig?.search_provider ?? "duckduckgo");
     setCitationStyle(userSettings.citation_style ?? serverConfig?.citation_style ?? "apa");
@@ -386,23 +403,36 @@ export function SettingsModal({
   }, [open, serverConfig, userSettings]);
 
   const activeProvider = PROVIDERS.find((p) => p.id === modelProvider) ?? PROVIDERS[0];
+  const supportedEfforts = getSupportedEfforts(modelProvider, modelName);
 
   const handleProviderChange = (next: ModelProvider) => {
     setModelProvider(next);
     const meta = PROVIDERS.find((p) => p.id === next);
     if (meta) {
-      setModelName(meta.models[0].id);
+      const nextModel = meta.models[0].id;
+      setModelName(nextModel);
       setSummarizationModel(meta.defaultFastModel);
+      const nextEfforts = getSupportedEfforts(next, nextModel);
+      if (nextEfforts.length > 0 && !nextEfforts.includes(reasoningEffort)) {
+        setReasoningEffort(nextEfforts[nextEfforts.length - 1]);
+      }
     }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const resolvedEffort =
+      supportedEfforts.length === 0
+        ? undefined
+        : supportedEfforts.includes(reasoningEffort)
+        ? reasoningEffort
+        : supportedEfforts[0];
     onSave({
+      ...userSettings,
       model_provider: modelProvider,
       model_name: modelName.trim() || activeProvider.models[0].id,
       summarization_model: summarizationModel.trim() || activeProvider.defaultFastModel,
-      reasoning_effort: reasoningEffort,
+      reasoning_effort: resolvedEffort,
       search_provider: searchProvider,
       citation_style: citationStyle,
       anthropic_api_key: apiKeys.anthropic_api_key.trim() || undefined,
@@ -517,6 +547,7 @@ export function SettingsModal({
               id="reasoning-effort"
               value={reasoningEffort}
               onChange={setReasoningEffort}
+              supportedEfforts={supportedEfforts}
               placement="top"
               variant="field"
             />

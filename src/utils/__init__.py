@@ -1,26 +1,25 @@
 """Utility modules for VeritasAI."""
 
-from src.utils.cache import ResearchCache
+from src.utils.cache import ResearchCache, build_cache_key
 from src.utils.citations import CitationFormatter
 from src.utils.credibility import CredibilityScorer
 from src.utils.exports import ReportExporter
 from src.utils.web_utils import (
     ContentExtractor,
     WebSearchTool,
-    get_content_extractor,
-    get_search_tool,
+    create_content_extractor,
+    create_search_tool,
     is_valid_url,
-    refresh_search_tools,
 )
 
 __all__ = [
     "WebSearchTool",
     "ContentExtractor",
     "is_valid_url",
-    "get_search_tool",
-    "get_content_extractor",
-    "refresh_search_tools",
+    "create_search_tool",
+    "create_content_extractor",
     "ResearchCache",
+    "build_cache_key",
     "ReportExporter",
     "CredibilityScorer",
     "CitationFormatter",

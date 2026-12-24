@@ -5,8 +5,10 @@ import sys
 from pathlib import Path
 import logging
 
-from src.config import config
+from src.config import load_default_config
+from src.exceptions import ConfigurationError
 from src.graph import run_research
+from src.providers import validate_run_config
 
 logging.basicConfig(
     level=logging.INFO,
@@ -17,11 +19,12 @@ logger = logging.getLogger(__name__)
 
 async def main():
     """Main function to run the research agent."""
-    
+    cfg = load_default_config()
+
     # Validate configuration
     try:
-        config.validate_config()
-    except ValueError as e:
+        validate_run_config(cfg)
+    except (ConfigurationError, ValueError) as e:
         logger.error(f"Configuration error: {e}")
         sys.exit(1)
     
@@ -42,7 +45,7 @@ async def main():
     
     try:
         # Run the research workflow
-        final_state = await run_research(topic, verbose=True)
+        final_state = await run_research(topic, cfg=cfg, verbose=True)
         
         # LangGraph returns dict with state - access fields directly
         # Check for errors

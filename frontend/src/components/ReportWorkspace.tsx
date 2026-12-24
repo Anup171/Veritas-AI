@@ -97,54 +97,33 @@ export function ReportWorkspace({ result }: ReportWorkspaceProps) {
       {/* Metrics Strip */}
       {hasRichDetails && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <Card className="p-3.5">
-            <p className="text-[12.5px] font-medium uppercase tracking-wider text-subtext">
-              Sources
-            </p>
-            <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
-              {metrics.total_sources}
-            </p>
-          </Card>
-          <Card className="p-3.5">
-            <p className="text-[12.5px] font-medium uppercase tracking-wider text-subtext">
-              High Credibility
-            </p>
-            <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-[var(--accent-green)]">
-              {metrics.high_credibility}
-            </p>
-          </Card>
-          <Card className="p-3.5">
-            <p className="text-[12.5px] font-medium uppercase tracking-wider text-subtext">
-              Findings
-            </p>
-            <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
-              {metrics.findings_count}
-            </p>
-          </Card>
-          <Card className="p-3.5">
-            <p className="text-[12.5px] font-medium uppercase tracking-wider text-subtext">
-              Sections
-            </p>
-            <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
-              {metrics.sections_count}
-            </p>
-          </Card>
-          <Card className="p-3.5">
-            <p className="text-[12.5px] font-medium uppercase tracking-wider text-subtext">
-              Duration
-            </p>
-            <p className="mt-1 font-mono text-2xl font-semibold tracking-tight tabular-nums">
-              {metrics.elapsed_seconds}s
-            </p>
-          </Card>
-          <Card className="p-3.5">
-            <p className="text-[12.5px] font-medium uppercase tracking-wider text-subtext">
-              Tokens
-            </p>
-            <p className="mt-1 font-mono text-2xl font-semibold tracking-tight tabular-nums">
-              {metrics.total_tokens.toLocaleString()}
-            </p>
-          </Card>
+          {[
+            { label: "Sources", value: metrics.total_sources },
+            {
+              label: "High Credibility",
+              value: metrics.high_credibility,
+              valueClass: "text-[var(--accent-green)]",
+            },
+            { label: "Findings", value: metrics.findings_count },
+            { label: "Sections", value: metrics.sections_count },
+            { label: "Duration", value: `${metrics.elapsed_seconds}s`, mono: true },
+            { label: "Tokens", value: metrics.total_tokens.toLocaleString(), mono: true },
+          ].map((stat) => (
+            <Card key={stat.label} className="p-3.5">
+              <p className="text-[12.5px] font-medium uppercase tracking-wider text-subtext">
+                {stat.label}
+              </p>
+              <p
+                className={cn(
+                  "mt-1 text-2xl font-semibold tracking-tight tabular-nums",
+                  stat.mono && "font-mono",
+                  stat.valueClass
+                )}
+              >
+                {stat.value}
+              </p>
+            </Card>
+          ))}
         </div>
       )}
 

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { ChevronDown, RotateCcw } from "lucide-react";
-import { Switch, cn } from "@/components/ui";
+import { Switch, cn, useDismissable } from "@/components/ui";
 
 interface ResearchParamsPopoverProps {
   maxQueries: number;
@@ -154,23 +154,8 @@ export function ResearchParamsPopover({
   const [open, setOpen] = React.useState(false);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
 
-  React.useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
+  const closePopover = React.useCallback(() => setOpen(false), []);
+  useDismissable(containerRef, open, closePopover);
 
   const isDefault =
     maxQueries === 3 &&

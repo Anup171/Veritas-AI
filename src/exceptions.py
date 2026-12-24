@@ -1,4 +1,4 @@
-"""Exceptions for the Deep Research workflow."""
+"""Structured exceptions for the VeritasAI Deep Research workflow."""
 
 from typing import Optional
 
@@ -6,52 +6,81 @@ from typing import Optional
 class DeepResearchError(Exception):
     """Base exception for research workflow errors."""
 
-    def __init__(self, message: str, details: Optional[str] = None):
+    error_code: str = "internal_error"
+
+    def __init__(self, message: str, details: Optional[str] = None, error_code: Optional[str] = None):
         super().__init__(message)
         self.message = message
         self.details = details
+        if error_code is not None:
+            self.error_code = error_code
 
     def __str__(self) -> str:
         return f"{self.message}: {self.details}" if self.details else self.message
 
 
+class ConfigurationError(DeepResearchError):
+    """Invalid configuration, missing credentials, or unsupported parameter combination."""
+
+    error_code = "configuration_error"
+
+
+class ProviderError(DeepResearchError):
+    """Upstream LLM or search API failure."""
+
+    error_code = "provider_error"
+
+    def __init__(
+        self,
+        message: str,
+        provider: str = "unknown",
+        status_code: Optional[int] = None,
+        details: Optional[str] = None,
+    ):
+        super().__init__(message, details=details)
+        self.provider = provider
+        self.status_code = status_code
+
+
 class PlanningError(DeepResearchError):
     """Errors during research planning."""
+
+    error_code = "planning_error"
 
 
 class SearchError(DeepResearchError):
     """Errors during web search."""
 
+    error_code = "search_error"
+
 
 class RateLimitError(SearchError):
     """Rate limit exceeded on an external search provider."""
 
-    def __init__(
-        self,
-        message: str = "Rate limit exceeded",
-        retry_after: int = 60,
-        service: str = "unknown",
-    ):
+    error_code = "rate_limit_error"
+
+    def __init__(self, message: str = "Rate limit exceeded", retry_after: int = 60, service: str = "unknown"):
         super().__init__(message)
         self.retry_after = retry_after
         self.service = service
 
 
-class ContentExtractionError(DeepResearchError):
-    """Failed to extract content from a URL."""
+class SynthesisError(DeepResearchError):
+    """Errors during source synthesis."""
 
-    def __init__(self, message: str, url: str, status_code: Optional[int] = None):
-        super().__init__(message)
-        self.url = url
-        self.status_code = status_code
+    error_code = "synthesis_error"
 
 
 class ReportGenerationError(DeepResearchError):
     """Errors during report generation."""
 
+    error_code = "report_generation_error"
 
-class CircuitOpenError(DeepResearchError):
+
+class CircuitOpenError(SearchError):
     """Circuit breaker is open for a temporarily unavailable service."""
+
+    error_code = "circuit_open_error"
 
     def __init__(self, service: str, retry_after: float):
         super().__init__(f"Circuit breaker open for {service}")
