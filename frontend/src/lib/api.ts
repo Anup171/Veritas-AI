@@ -54,8 +54,6 @@ export async function clearHistory(): Promise<void> {
 
 export async function fetchHistoryReport(filename: string): Promise<{
   filename: string;
-  html_filename: string | null;
-  txt_filename: string | null;
   content: string;
 }> {
   const res = await fetch(apiUrl(`/api/history/report?file=${encodeURIComponent(filename)}`));

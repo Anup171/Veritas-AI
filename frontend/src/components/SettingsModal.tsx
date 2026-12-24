@@ -1,7 +1,6 @@
 import * as React from "react";
-import { Check, Eye, EyeOff, FileCode2, KeyRound, Loader2 } from "lucide-react";
+import { Eye, EyeOff, FileCode2, Loader2 } from "lucide-react";
 import {
-  Badge,
   Button,
   Dialog,
   Input,
@@ -91,11 +90,11 @@ const PROVIDERS: {
   defaultModel: string;
   icon: React.ReactNode;
 }[] = [
-  { id: "gemini", label: "Gemini", defaultModel: "gemini-2.5-flash", icon: <GeminiIcon className="h-4.5 w-4.5" /> },
-  { id: "groq", label: "Groq", defaultModel: "openai/gpt-oss-20b", icon: <GroqIcon className="h-4.5 w-4.5" /> },
-  { id: "openai", label: "OpenAI", defaultModel: "gpt-4o-mini", icon: <OpenAIIcon className="h-4.5 w-4.5" /> },
-  { id: "ollama", label: "Ollama", defaultModel: "llama3.1", icon: <OllamaIcon className="h-4.5 w-4.5" /> },
-  { id: "llamacpp", label: "llama.cpp", defaultModel: "local-model", icon: <LlamaCppIcon className="h-4.5 w-4.5" /> },
+  { id: "gemini", label: "Gemini", defaultModel: "gemini-2.5-flash", icon: <GeminiIcon className="h-4 w-4 shrink-0" /> },
+  { id: "groq", label: "Groq", defaultModel: "openai/gpt-oss-20b", icon: <GroqIcon className="h-4 w-4 shrink-0" /> },
+  { id: "openai", label: "OpenAI", defaultModel: "gpt-4o-mini", icon: <OpenAIIcon className="h-4 w-4 shrink-0" /> },
+  { id: "ollama", label: "Ollama", defaultModel: "llama3.1", icon: <OllamaIcon className="h-4 w-4 shrink-0" /> },
+  { id: "llamacpp", label: "llama.cpp", defaultModel: "local-model", icon: <LlamaCppIcon className="h-4 w-4 shrink-0" /> },
 ];
 
 type KeyField = "google_api_key" | "groq_api_key" | "openai_api_key" | "tavily_api_key";
@@ -111,7 +110,7 @@ const ENV_CREDENTIALS: {
   {
     field: "google_api_key",
     envVar: "GEMINI_API_KEY",
-    label: "Google Gemini",
+    label: "Gemini",
     placeholder: "AIza...",
     hasKeyFlag: "has_google_api_key",
     icon: <GeminiIcon className="h-4 w-4 shrink-0" />,
@@ -135,7 +134,7 @@ const ENV_CREDENTIALS: {
   {
     field: "tavily_api_key",
     envVar: "TAVILY_API_KEY",
-    label: "Tavily Search",
+    label: "Tavily",
     placeholder: "tvly-...",
     hasKeyFlag: "has_tavily_api_key",
     icon: <TavilyIcon className="h-4 w-4 shrink-0" />,
@@ -309,9 +308,9 @@ export function SettingsModal({
     <Dialog
       open={open}
       onClose={onClose}
-      className="max-w-2xl"
-      title="Model & Environment Settings"
-      description="Select your AI provider and fill in your own .env API keys and endpoints."
+      className="max-w-xl"
+      title="Settings"
+      description="Choose a model provider and configure your .env API keys."
     >
       <form onSubmit={handleSubmit} className="space-y-5">
         {error && (
@@ -320,10 +319,10 @@ export function SettingsModal({
           </div>
         )}
 
-        {/* Provider Cards with Company Symbols */}
+        {/* Compact Segmented Provider Selector */}
         <div className="space-y-2">
-          <Label>Model Provider</Label>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+          <Label>Provider</Label>
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
             {PROVIDERS.map((prov) => {
               const selected = modelProvider === prov.id;
               return (
@@ -332,22 +331,22 @@ export function SettingsModal({
                   type="button"
                   onClick={() => handleProviderChange(prov.id)}
                   className={cn(
-                    "flex flex-col items-center justify-center gap-2 rounded-lg border px-3 py-3 text-center transition-colors cursor-pointer",
+                    "inline-flex h-9 items-center justify-center gap-2 rounded-md border px-2.5 text-[13px] font-medium transition-colors cursor-pointer",
                     selected
                       ? "border-text bg-surface text-text"
-                      : "border-border-variant bg-background text-subtext hover:border-border hover:bg-surface/60 hover:text-text"
+                      : "border-border-variant bg-background text-subtext hover:border-border hover:text-text"
                   )}
                 >
                   {prov.icon}
-                  <span className="text-[13px] font-medium">{prov.label}</span>
+                  <span>{prov.label}</span>
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Balanced 2x2 Model & Research Grid */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {/* Aligned 2x2 Model & Research Grid */}
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="model-name">Primary Model</Label>
             <Input
@@ -369,19 +368,19 @@ export function SettingsModal({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="search-provider">Search Provider</Label>
+            <Label htmlFor="search-provider">Search</Label>
             <Select
               id="search-provider"
               value={searchProvider}
               onChange={(e) => setSearchProvider(e.target.value as SearchProvider)}
             >
-              <option value="duckduckgo">DuckDuckGo (Free)</option>
-              <option value="tavily">Tavily Search</option>
+              <option value="duckduckgo">DuckDuckGo</option>
+              <option value="tavily">Tavily</option>
             </Select>
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="citation-style">Citation Format</Label>
+            <Label htmlFor="citation-style">Citations</Label>
             <Select
               id="citation-style"
               value={citationStyle}
@@ -398,10 +397,10 @@ export function SettingsModal({
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="provider-base-url">
                 {modelProvider === "ollama"
-                  ? "Ollama Base URL (OLLAMA_BASE_URL)"
+                  ? "Ollama URL"
                   : modelProvider === "llamacpp"
-                  ? "llama.cpp Base URL (LLAMACPP_BASE_URL)"
-                  : "OpenAI Base URL (OPENAI_BASE_URL)"}
+                  ? "llama.cpp URL"
+                  : "OpenAI Base URL"}
               </Label>
               <Input
                 id="provider-base-url"
@@ -412,32 +411,28 @@ export function SettingsModal({
           )}
         </div>
 
-        {/* .env Credentials Box with AI Company Symbols */}
-        <div className="space-y-3.5 rounded-lg border border-border bg-background p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-[13px] font-semibold text-text">
-              <KeyRound className="h-4 w-4 text-subtext" />
-              <span>Environment Credentials (.env)</span>
-            </div>
-            <Button
+        {/* Clean Aligned .env Rows */}
+        <div className="space-y-3 border-t border-border-variant pt-4">
+          <div className="flex items-center justify-between">
+            <Label>API Keys (.env)</Label>
+            <button
               type="button"
-              variant="outline"
-              size="sm"
               onClick={() => setEnvPasteOpen((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-subtext hover:bg-surface hover:text-text transition-colors cursor-pointer"
             >
               <FileCode2 className="h-3.5 w-3.5" />
-              {envPasteOpen ? "Hide .env import" : "Paste .env"}
-            </Button>
+              {envPasteOpen ? "Close" : "Paste .env"}
+            </button>
           </div>
 
           {envPasteOpen && (
-            <div className="space-y-2 rounded-md border border-border-variant bg-panel p-3">
+            <div className="space-y-2 rounded-lg border border-border-variant bg-background p-3">
               <textarea
                 rows={4}
                 value={envText}
                 onChange={(e) => setEnvText(e.target.value)}
                 placeholder={"GROQ_API_KEY=gsk_...\nGEMINI_API_KEY=AIza...\nOPENAI_API_KEY=sk-...\nTAVILY_API_KEY=tvly-..."}
-                className="w-full rounded-md border border-border bg-background p-2.5 font-mono text-xs text-text outline-none placeholder:text-muted focus:border-text"
+                className="w-full rounded-md border border-border bg-panel p-2.5 font-mono text-xs text-text outline-none placeholder:text-muted focus:border-text"
               />
               <div className="flex justify-end">
                 <Button
@@ -447,30 +442,36 @@ export function SettingsModal({
                   disabled={!envText.trim()}
                   onClick={applyEnvSnippet}
                 >
-                  Apply .env Values
+                  Apply .env
                 </Button>
               </div>
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <div className="space-y-2">
             {ENV_CREDENTIALS.map((cred) => {
               const isConfigured = config ? Boolean(config[cred.hasKeyFlag]) : false;
               const isVisible = visibleKeys[cred.field];
               return (
-                <div key={cred.field} className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label htmlFor={cred.field} className="flex items-center gap-2">
+                <div
+                  key={cred.field}
+                  className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3"
+                >
+                  <div className="flex w-36 shrink-0 items-center justify-between pr-1">
+                    <span className="flex items-center gap-2 text-[13px] font-medium text-text">
                       {cred.icon}
                       <span>{cred.label}</span>
-                    </Label>
-                    {isConfigured && (
-                      <Badge variant="success">
-                        <Check className="h-3 w-3" /> Set
-                      </Badge>
-                    )}
+                    </span>
+                    <span
+                      className={cn(
+                        "h-2 w-2 rounded-full",
+                        isConfigured ? "bg-[var(--accent-green)]" : "bg-border"
+                      )}
+                      title={isConfigured ? `${cred.envVar} configured` : `${cred.envVar} not set`}
+                    />
                   </div>
-                  <div className="relative">
+
+                  <div className="relative flex-1">
                     <Input
                       id={cred.field}
                       type={isVisible ? "text" : "password"}
@@ -482,7 +483,9 @@ export function SettingsModal({
                         }))
                       }
                       placeholder={
-                        isConfigured ? `${cred.envVar} configured` : `${cred.envVar} (${cred.placeholder})`
+                        isConfigured
+                          ? `${cred.envVar}=•••••••• (leave blank to keep)`
+                          : `${cred.envVar}=${cred.placeholder}`
                       }
                       className="pr-9 font-mono text-xs"
                     />
@@ -510,13 +513,13 @@ export function SettingsModal({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-border-variant pt-4">
+        <div className="flex items-center justify-end gap-2 border-t border-border-variant pt-4">
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" disabled={saving}>
             {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-            Save Configuration
+            Save
           </Button>
         </div>
       </form>

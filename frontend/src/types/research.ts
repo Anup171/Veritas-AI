@@ -104,8 +104,6 @@ export interface ResearchMetrics {
 
 export interface ExportFiles {
   md_filename?: string;
-  html_filename?: string;
-  txt_filename?: string;
 }
 
 export interface ResearchResult {

@@ -3,7 +3,6 @@ import {
   AlertCircle,
   BookOpen,
   ChevronDown,
-  ChevronUp,
   CornerDownLeft,
   Cpu,
   FlaskConical,
@@ -56,44 +55,44 @@ interface StarterCard {
 
 const STARTER_CARDS: StarterCard[] = [
   {
-    id: "quantum",
-    title: "Survey quantum error correction",
+    id: "survey",
+    title: "Survey related work",
     description:
-      "Compare surface codes, LDPC codes, and fault-tolerant milestones in 2025.",
-    prompt: "Future of quantum computing and error correction in 2025",
+      "Map key papers, foundational concepts, and recent breakthroughs on a topic...",
+    prompt: "Comprehensive literature survey on ",
     icon: <BookOpen className="h-4 w-4" />,
     cardClass:
       "border-[#3b82f6]/30 bg-[#3b82f6]/[0.07] hover:bg-[#3b82f6]/[0.12] hover:border-[#3b82f6]/45",
     iconClass: "text-[#60a5fa]",
   },
   {
-    id: "agents",
-    title: "Analyze multi-agent orchestration",
+    id: "compare",
+    title: "Compare competing approaches",
     description:
-      "Examine planner-executor loops, tool protocols, memory, and reliability.",
-    prompt: "Multi-agent AI architectures and autonomous workflow orchestration",
+      "Contrast performance, assumptions, limitations, and real-world adoption...",
+    prompt: "Technical comparison and trade-offs between ",
     icon: <Search className="h-4 w-4" />,
     cardClass:
       "border-[#22c55e]/30 bg-[#22c55e]/[0.07] hover:bg-[#22c55e]/[0.12] hover:border-[#22c55e]/45",
     iconClass: "text-[#4ade80]",
   },
   {
-    id: "storage",
-    title: "Evaluate grid-scale storage",
+    id: "architecture",
+    title: "Analyze system design",
     description:
-      "Compare LFP, sodium-ion, and flow batteries for renewable grid integration.",
-    prompt: "Emerging grid-scale battery storage technologies",
+      "Break down core components, protocols, scaling bottlenecks, and patterns...",
+    prompt: "Architectural analysis and design patterns for ",
     icon: <TerminalSquare className="h-4 w-4" />,
     cardClass:
       "border-[#f59e0b]/30 bg-[#f59e0b]/[0.07] hover:bg-[#f59e0b]/[0.12] hover:border-[#f59e0b]/45",
     iconClass: "text-[#fb923c]",
   },
   {
-    id: "zerotrust",
-    title: "Explore zero-trust patterns",
+    id: "evaluate",
+    title: "Evaluate open challenges",
     description:
-      "Assess mTLS, workload identity, and policy enforcement in microservices.",
-    prompt: "Zero-trust security patterns for modern microservices",
+      "Investigate current limitations, empirical evidence, and future directions...",
+    prompt: "Current limitations, empirical evidence, and outlook for ",
     icon: <FlaskConical className="h-4 w-4" />,
     cardClass:
       "border-[#a855f7]/30 bg-[#a855f7]/[0.07] hover:bg-[#a855f7]/[0.12] hover:border-[#a855f7]/45",
@@ -304,8 +303,6 @@ export default function App() {
         },
         files: {
           md_filename: loaded.filename,
-          html_filename: loaded.html_filename ?? undefined,
-          txt_filename: loaded.txt_filename ?? undefined,
         },
       });
     } catch (err) {
@@ -408,16 +405,12 @@ export default function App() {
 
                   <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                     {STARTER_CARDS.map((card) => (
-                      <div
+                      <button
                         key={card.id}
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => runResearch(card.prompt)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            runResearch(card.prompt);
-                          }
+                        type="button"
+                        onClick={() => {
+                          setTopic(card.prompt);
+                          textareaRef.current?.focus();
                         }}
                         className={`group relative flex flex-col justify-between rounded-xl border p-4 sm:p-5 text-left transition-colors cursor-pointer ${card.cardClass}`}
                       >
@@ -428,33 +421,21 @@ export default function App() {
                               {card.title}
                             </span>
                           </div>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setTopic(card.prompt);
-                              textareaRef.current?.focus();
-                            }}
-                            className="rounded p-1 text-subtext opacity-70 hover:opacity-100 hover:text-text transition-opacity cursor-pointer"
-                            aria-label={`Edit "${card.title}" in prompt`}
-                            title="Load into prompt to edit"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
+                          <Pencil className="h-3.5 w-3.5 text-subtext opacity-70 group-hover:opacity-100 group-hover:text-text transition-opacity" />
                         </div>
                         <p className="mt-2 text-[13.5px] leading-snug text-subtext">
                           {card.description}
                         </p>
-                      </div>
+                      </button>
                     ))}
                   </div>
                 </div>
               </div>
 
-              {/* Bottom-Docked Composer */}
-              <div className="mx-auto w-full max-w-3xl px-4 pb-6 pt-2">
+              {/* Bottom-Docked Slim Composer matching OpenResearch */}
+              <div className="mx-auto w-full max-w-3xl px-4 pb-5 pt-2">
                 {paramsOpen && (
-                  <div className="mb-3 rounded-xl border border-border bg-panel p-4 shadow-[0_12px_32px_rgba(0,0,0,0.28)]">
+                  <div className="mb-2.5 rounded-xl border border-border bg-panel p-4 shadow-[0_12px_32px_rgba(0,0,0,0.28)]">
                     <div className="mb-3 flex items-center justify-between">
                       <span className="text-[13px] font-semibold text-text">
                         Research Parameters
@@ -554,35 +535,17 @@ export default function App() {
                   </div>
                 )}
 
-                <div className="mb-2 flex items-center">
-                  <button
-                    type="button"
-                    onClick={() => setParamsOpen((v) => !v)}
-                    className="inline-flex items-center gap-2 rounded-lg border border-border bg-panel px-3 py-1.5 text-[13px] font-medium text-text hover:bg-surface transition-colors cursor-pointer"
-                  >
-                    <SlidersHorizontal className="h-3.5 w-3.5 text-subtext" />
-                    <span>
-                      {maxQueries} queries · {maxSections} sections
-                    </span>
-                    {paramsOpen ? (
-                      <ChevronUp className="h-3.5 w-3.5 text-subtext" />
-                    ) : (
-                      <ChevronDown className="h-3.5 w-3.5 text-subtext" />
-                    )}
-                  </button>
-                </div>
-
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
                     runResearch();
                   }}
-                  className="rounded-xl border border-border bg-panel px-4 pt-3 pb-2.5 focus-within:border-subtext transition-colors"
+                  className="rounded-xl border border-border-variant bg-canvas overflow-hidden"
                 >
-                  <div className="flex items-end gap-3">
+                  <div className="flex items-center gap-2.5 rounded-xl border border-border bg-panel px-3.5 py-2 focus-within:border-subtext transition-colors">
                     <textarea
                       ref={textareaRef}
-                      rows={2}
+                      rows={1}
                       value={topic}
                       onChange={(e) => setTopic(e.target.value)}
                       onKeyDown={(e) => {
@@ -595,13 +558,13 @@ export default function App() {
                         }
                       }}
                       placeholder="Describe what to research, compare, or verify..."
-                      className="min-h-[48px] max-h-40 flex-1 resize-none bg-transparent py-1 text-[15px] leading-relaxed text-text outline-none placeholder:text-muted"
+                      className="min-h-[26px] max-h-32 flex-1 resize-none bg-transparent py-0.5 text-[14px] leading-6 text-text outline-none placeholder:text-muted"
                     />
 
                     <button
                       type="submit"
                       disabled={!topic.trim() || isRunning}
-                      className="mb-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#a97c79] text-[#181818] hover:bg-primary hover:text-white disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#a97c79] text-[#181818] hover:bg-primary hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                       aria-label="Start research"
                       title="Start research (Enter)"
                     >
@@ -613,7 +576,7 @@ export default function App() {
                     </button>
                   </div>
 
-                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border-variant pt-2 text-[13px] text-subtext">
+                  <div className="flex items-center justify-between px-3 py-1.5 text-xs text-subtext">
                     <button
                       type="button"
                       onClick={cycleCitationStyle}
@@ -624,19 +587,32 @@ export default function App() {
                       <span className="uppercase">{citationStyle}</span>
                     </button>
 
-                    {config && (
+                    <div className="flex items-center gap-3">
+                      {config && (
+                        <button
+                          type="button"
+                          onClick={() => setSettingsOpen(true)}
+                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-surface hover:text-text transition-colors cursor-pointer"
+                        >
+                          <Cpu className="h-3.5 w-3.5" />
+                          <span className="max-w-[200px] truncate font-mono text-[11.5px]">
+                            {config.model_name}
+                          </span>
+                          <ChevronDown className="h-3 w-3 opacity-70" />
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => setSettingsOpen(true)}
-                        className="inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 hover:bg-surface hover:text-text transition-colors cursor-pointer"
+                        onClick={() => setParamsOpen((v) => !v)}
+                        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-surface hover:text-text transition-colors cursor-pointer"
                       >
-                        <Cpu className="h-3.5 w-3.5" />
-                        <span className="max-w-[240px] truncate font-mono text-xs">
-                          {config.model_provider} / {config.model_name}
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                        <span className="tabular-nums">
+                          {maxQueries}q · {maxSections}s
                         </span>
-                        <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+                        <ChevronDown className="h-3 w-3 opacity-70" />
                       </button>
-                    )}
+                    </div>
                   </div>
                 </form>
               </div>
