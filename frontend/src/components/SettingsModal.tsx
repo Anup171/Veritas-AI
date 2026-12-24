@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Eye, EyeOff, FileCode2, RotateCcw } from "lucide-react";
 import { Button, Dialog, Input, Label, Select, cn } from "@/components/ui";
+import { EffortSelector } from "@/components/EffortSelector";
 import type {
   AppConfig,
   CitationStyle,
@@ -327,8 +328,14 @@ export function SettingsModal({
     }
     if (parsed.MODEL_NAME) setModelName(parsed.MODEL_NAME);
     if (parsed.SUMMARIZATION_MODEL) setSummarizationModel(parsed.SUMMARIZATION_MODEL);
-    if (parsed.REASONING_EFFORT === "low" || parsed.REASONING_EFFORT === "medium" || parsed.REASONING_EFFORT === "high") {
-      setReasoningEffort(parsed.REASONING_EFFORT);
+    const effortLower = parsed.REASONING_EFFORT?.toLowerCase();
+    if (
+      effortLower === "low" ||
+      effortLower === "medium" ||
+      effortLower === "high" ||
+      effortLower === "xhigh"
+    ) {
+      setReasoningEffort(effortLower);
     }
     if (parsed.SEARCH_PROVIDER === "duckduckgo" || parsed.SEARCH_PROVIDER === "tavily") {
       setSearchProvider(parsed.SEARCH_PROVIDER);
@@ -382,7 +389,10 @@ export function SettingsModal({
   };
 
   const showReasoning =
-    modelProvider === "groq" || modelProvider === "openai" || modelProvider === "gemini";
+    modelProvider === "anthropic" ||
+    modelProvider === "groq" ||
+    modelProvider === "openai" ||
+    modelProvider === "gemini";
 
   const activeServerKeyConfigured = Boolean(
     activeProvider.hasKeyFlag && serverConfig?.[activeProvider.hasKeyFlag]
@@ -471,15 +481,13 @@ export function SettingsModal({
           {showReasoning && (
             <div className="space-y-1.5">
               <Label htmlFor="reasoning-effort">Reasoning Effort</Label>
-              <Select
+              <EffortSelector
                 id="reasoning-effort"
                 value={reasoningEffort}
-                onChange={(e) => setReasoningEffort(e.target.value as ReasoningEffort)}
-              >
-                <option value="low">Low (Fastest)</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-              </Select>
+                onChange={setReasoningEffort}
+                placement="bottom"
+                variant="field"
+              />
             </div>
           )}
 

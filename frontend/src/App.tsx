@@ -23,6 +23,7 @@ import {
 } from "@/components/ui";
 import { Sidebar } from "@/components/Sidebar";
 import { OpenResearchLogo } from "@/components/Logo";
+import { EffortSelector } from "@/components/EffortSelector";
 import { SettingsModal } from "@/components/SettingsModal";
 import { ResearchProgress } from "@/components/ResearchProgress";
 import { ReportWorkspace } from "@/components/ReportWorkspace";
@@ -38,6 +39,7 @@ import type {
   CitationStyle,
   HistoryItem,
   ProgressEvent,
+  ReasoningEffort,
   ResearchResult,
   UserSettings,
 } from "@/types/research";
@@ -221,6 +223,19 @@ export default function App() {
       setCitationStyle(config.citation_style);
     }
   };
+
+  const handleEffortChange = (nextEffort: ReasoningEffort) => {
+    const next = { ...userSettings, reasoning_effort: nextEffort };
+    setUserSettings(next);
+    try {
+      localStorage.setItem(USER_SETTINGS_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const activeEffort: ReasoningEffort =
+    userSettings.reasoning_effort ?? config?.reasoning_effort ?? "low";
 
   const handleNewResearch = () => {
     if (isRunning) {
@@ -570,7 +585,7 @@ export default function App() {
                     e.preventDefault();
                     runResearch();
                   }}
-                  className="rounded-xl border border-border-variant bg-canvas overflow-hidden"
+                  className="rounded-xl border border-border-variant bg-canvas"
                 >
                   <div className="flex items-center gap-2.5 rounded-xl border border-border bg-panel px-3.5 py-2 focus-within:border-subtext transition-colors">
                     <textarea
@@ -617,7 +632,7 @@ export default function App() {
                       <span className="font-medium uppercase">{citationStyle}</span>
                     </button>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                       {(userSettings.model_name || config?.model_name) && (
                         <button
                           type="button"
@@ -631,6 +646,12 @@ export default function App() {
                           <ChevronDown className="h-3.5 w-3.5 opacity-70" />
                         </button>
                       )}
+                      <EffortSelector
+                        value={activeEffort}
+                        onChange={handleEffortChange}
+                        placement="top"
+                        variant="composer"
+                      />
                       <button
                         type="button"
                         onClick={() => setParamsOpen((v) => !v)}

@@ -7,7 +7,7 @@ export type ModelProvider =
   | "llamacpp";
 export type SearchProvider = "duckduckgo" | "tavily";
 export type CitationStyle = "apa" | "mla" | "chicago" | "ieee";
-export type ReasoningEffort = "low" | "medium" | "high";
+export type ReasoningEffort = "low" | "medium" | "high" | "xhigh";
 
 export interface AppConfig {
   model_provider: ModelProvider;

@@ -62,7 +62,7 @@ class ConfigUpdateRequest(BaseModel):
     model_provider: Optional[Literal["anthropic", "openai", "gemini", "groq", "ollama", "llamacpp"]] = None
     model_name: Optional[str] = Field(default=None, min_length=1, max_length=200)
     summarization_model: Optional[str] = Field(default=None, min_length=1, max_length=200)
-    reasoning_effort: Optional[Literal["low", "medium", "high"]] = None
+    reasoning_effort: Optional[Literal["low", "medium", "high", "xhigh"]] = None
     search_provider: Optional[Literal["duckduckgo", "tavily"]] = None
     max_search_queries: Optional[int] = Field(default=None, ge=1, le=10)
     max_search_results_per_query: Optional[int] = Field(default=None, ge=1, le=15)
@@ -90,7 +90,7 @@ class ResearchRequest(BaseModel):
     model_provider: Optional[Literal["anthropic", "openai", "gemini", "groq", "ollama", "llamacpp"]] = None
     model_name: Optional[str] = Field(default=None, min_length=1, max_length=200)
     summarization_model: Optional[str] = Field(default=None, min_length=1, max_length=200)
-    reasoning_effort: Optional[Literal["low", "medium", "high"]] = None
+    reasoning_effort: Optional[Literal["low", "medium", "high", "xhigh"]] = None
     search_provider: Optional[Literal["duckduckgo", "tavily"]] = None
     ollama_base_url: Optional[str] = None
     llamacpp_base_url: Optional[str] = None

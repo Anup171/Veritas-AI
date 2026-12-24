@@ -154,8 +154,8 @@ def get_llm(
             "timeout": request_timeout,
             "max_retries": max_retries,
         }
-        if "gpt-oss" in model_name.lower() and config.reasoning_effort in ("low", "medium", "high"):
-            groq_kwargs["reasoning_effort"] = config.reasoning_effort
+        if "gpt-oss" in model_name.lower() and config.reasoning_effort in ("low", "medium", "high", "xhigh"):
+            groq_kwargs["reasoning_effort"] = "high" if config.reasoning_effort == "xhigh" else config.reasoning_effort
         return ChatGroq(**groq_kwargs)
 
     return ChatGoogleGenerativeAI(
