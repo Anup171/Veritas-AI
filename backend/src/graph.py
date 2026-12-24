@@ -66,7 +66,9 @@ def create_research_graph(
 
 def build_run_cache_key(topic: str, cfg: ResearchConfig) -> str:
     """Build cache key including all non-secret configuration parameters."""
-    return build_cache_key(topic, cfg.to_public_snapshot())
+    snapshot = cfg.to_public_snapshot()
+    snapshot["cache_version"] = 2
+    return build_cache_key(topic, snapshot)
 
 
 async def run_research(

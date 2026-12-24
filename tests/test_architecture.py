@@ -36,6 +36,7 @@ from backend.src.providers import build_chat_model, resolve_model_capabilities, 
 from backend.src.state import ReportSection, ResearchPlan, ResearchState, SearchQuery, SearchResult
 from backend.src.utils.cache import ResearchCache
 from backend.src.utils.citations import CitationFormatter
+from backend.src.utils.credibility import CredibilityScorer, is_blocked_nsfw
 from backend.src.utils.exports import ReportExporter
 from backend.src.utils.web_utils import ContentExtractor, DuckDuckGoProvider, WebSearchTool, create_search_tool
 
@@ -234,6 +235,42 @@ class ParsingAndUtilsTests(unittest.TestCase):
         txt_out = exporter.render(md, "txt")
         self.assertIn("Title", txt_out)
 
+    def test_credibility_blocks_nsfw_and_uses_exact_domain_boundaries(self) -> None:
+        scorer = CredibilityScorer()
+
+        blocked = scorer.score_url("https://www.xnxx.com/todays-selection/")
+        self.assertEqual(blocked["score"], 0)
+        self.assertEqual(blocked["level"], "blocked")
+        self.assertTrue(is_blocked_nsfw("https://example.xxx/index.html"))
+        self.assertTrue(is_blocked_nsfw("https://unknown-tube.example/v", title="Free Porn, Sex, Tube Videos"))
+
+        # Trusted domain matching uses domain boundaries (not substrings like 'ap.org' in 'crap.org')
+        academic = scorer.score_url("https://cs.stanford.edu/papers/attention")
+        self.assertGreaterEqual(academic["score"], 90)
+        crap = scorer.score_url("https://crap.org/post")
+        self.assertEqual(crap["score"], 55)
+        # Academic URLs containing 'sex'/'essex' words must not false-positive
+        self.assertFalse(is_blocked_nsfw("https://www.essex.ac.uk/research/sex-chromosomes", title="Sexual health biology"))
+
+    def test_duckduckgo_uses_safesearch_and_filters_nsfw(self) -> None:
+        captured_kwargs = {}
+
+        class FakeDDGS:
+            def text(self, query, **kwargs):
+                captured_kwargs.update(kwargs)
+                return [
+                    {"title": "Adult Site", "href": "https://www.xnxx.com/", "body": "Free Porn"},
+                    {"title": "Stanford NLP", "href": "https://nlp.stanford.edu/", "body": "Research paper"},
+                ]
+
+        with patch("backend.src.utils.web_utils.DDGS", return_value=FakeDDGS()):
+            provider = DuckDuckGoProvider(max_results=2)
+            results = provider._sync_search("nlp research", max_results=2)
+
+        self.assertEqual(captured_kwargs.get("safesearch"), "on")
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].url, "https://nlp.stanford.edu/")
+
 
 class FailingSearchProvider(DuckDuckGoProvider):
     async def search(self, query: str, max_results=None):
@@ -264,8 +301,25 @@ class StubHighCredSearchProvider(DuckDuckGoProvider):
         ]
 
 
+class StubNsfwOnlySearchProvider(DuckDuckGoProvider):
+    async def search(self, query: str, max_results=None):
+        return [
+            SearchResult(
+                query=query,
+                title="Free Porn, Sex, Tube Videos",
+                url="https://www.xnxx.com/",
+                snippet="Explicit content",
+            )
+        ]
+
+
 class StubContentExtractor(ContentExtractor):
+    def __init__(self) -> None:
+        super().__init__()
+        self.requested_urls = []
+
     async def extract_content_async(self, url: str):
+        self.requested_urls.append(url)
         return f"Extracted authoritative content from {url}."
 
 
@@ -302,6 +356,27 @@ class AgentAndWorkflowTests(unittest.IsolatedAsyncioTestCase):
         )
         res_low = await low_searcher.search(state)
         self.assertIn("minimum credibility score (80/100)", res_low["error"])
+
+    async def test_searcher_filters_nsfw_before_extraction(self) -> None:
+        cfg = ResearchConfig(min_credibility_score=0, max_search_queries=1)
+        plan = ResearchPlan(
+            topic="T",
+            objectives=["O"],
+            search_queries=[SearchQuery(query="q", purpose="p")],
+            report_outline=["S1"],
+        )
+        state = ResearchState(research_topic="T", plan=plan)
+        extractor = StubContentExtractor()
+        searcher = ResearchSearcher(
+            cfg=cfg,
+            search_tool=WebSearchTool(provider=StubNsfwOnlySearchProvider()),
+            extractor=extractor,
+            emitter=ProgressEmitter(),
+            max_retries=1,
+        )
+        res = await searcher.search(state)
+        self.assertEqual(extractor.requested_urls, [])
+        self.assertIn("nsfw content filters", res["error"].lower())
 
     async def test_synthesizer_and_writer_fail_explicitly_on_empty_output(self) -> None:
         cfg = ResearchConfig(

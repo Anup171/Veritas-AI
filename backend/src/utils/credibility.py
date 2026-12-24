@@ -1,4 +1,4 @@
-"""Source credibility scoring based on domain authority and URL signals."""
+"""Source credibility scoring and safety filtering for retrieved web URLs."""
 
 import logging
 import re
@@ -6,6 +6,89 @@ from typing import Any, Dict, List
 from urllib.parse import urlparse
 
 logger = logging.getLogger(__name__)
+
+BLOCKED_ADULT_TLDS = (".xxx", ".porn", ".sex", ".adult", ".sexy")
+
+BLOCKED_ADULT_HOSTS = frozenset({
+    "xnxx",
+    "xvideos",
+    "pornhub",
+    "xhamster",
+    "redtube",
+    "youporn",
+    "tube8",
+    "spankbang",
+    "chaturbate",
+    "stripchat",
+    "livejasmin",
+    "bongacams",
+    "myfreecams",
+    "onlyfans",
+    "brazzers",
+    "bangbros",
+    "naughtyamerica",
+    "rule34",
+    "e-hentai",
+    "nhentai",
+    "hanime",
+    "hentaihaven",
+    "erome",
+    "motherless",
+    "efukt",
+    "beeg",
+    "txxx",
+    "hclips",
+    "upornia",
+    "gotporn",
+    "drtuber",
+    "tnaflix",
+    "sunporno",
+    "porntrex",
+    "eporner",
+    "hqporner",
+    "fuq",
+})
+
+BLOCKED_ADULT_EXACT_DOMAINS = frozenset({"porn.com", "sex.com", "xxx.com"})
+
+BLOCKED_ADULT_TEXT_RE = re.compile(
+    r"\b(free porn|porno movies|xxx pics|porn videos|pussy in porno|live sex cams|cam girls|amateur porn|hardcore porn|hentai tube)\b",
+    re.IGNORECASE,
+)
+
+
+def _extract_host(url: str) -> str:
+    """Return lowercase hostname without port from a URL."""
+    if not url:
+        return ""
+    return (urlparse(url).netloc or "").split(":")[0].lower()
+
+
+def _matches_trusted_domain(host: str, trusted: str) -> bool:
+    """Match domain suffixes/hosts at label boundaries to avoid partial substring matches."""
+    if not host:
+        return False
+    if trusted.startswith("."):
+        return host.endswith(trusted)
+    return host == trusted or host.endswith(f".{trusted}")
+
+
+def is_blocked_nsfw(url: str, title: str = "", snippet: str = "") -> bool:
+    """Return True if a URL or its search metadata clearly indicates explicit adult/NSFW hosting."""
+    host = _extract_host(url)
+    if host:
+        if host.endswith(BLOCKED_ADULT_TLDS) or host in BLOCKED_ADULT_EXACT_DOMAINS:
+            return True
+        if any(host.endswith(f".{dom}") for dom in BLOCKED_ADULT_EXACT_DOMAINS):
+            return True
+        labels = [lbl for lbl in host.split(".") if lbl]
+        if any(lbl in BLOCKED_ADULT_HOSTS for lbl in labels):
+            return True
+
+    metadata = f"{title} {snippet}".strip()
+    if metadata and BLOCKED_ADULT_TEXT_RE.search(metadata):
+        return True
+    return False
 
 
 class CredibilityScorer:
@@ -28,7 +111,7 @@ class CredibilityScorer:
     }
 
     SUSPICIOUS_PATTERNS = (
-        r"\.(xyz|tk|ml|ga|cf|gq)$",
+        r"\.(xyz|tk|ml|ga|cf|gq|xxx|porn|sex|adult|sexy)$",
         r"bit\.ly|tinyurl|t\.co",
         r"blogspot|wordpress\.com",
     )
@@ -38,16 +121,24 @@ class CredibilityScorer:
         if not url:
             return {"score": 0, "factors": ["No URL"], "level": "low", "domain": ""}
 
-        score = 50
-        factors: List[str] = []
-
         try:
             parsed = urlparse(url)
-            domain = parsed.netloc.lower()
+            domain = _extract_host(url)
+
+            if is_blocked_nsfw(url):
+                return {
+                    "score": 0,
+                    "factors": ["Blocked explicit/NSFW domain"],
+                    "level": "blocked",
+                    "domain": domain,
+                }
+
+            score = 50
+            factors: List[str] = []
 
             is_trusted = False
             for trusted in self.TRUSTED_DOMAINS:
-                if trusted in domain:
+                if _matches_trusted_domain(domain, trusted):
                     score += 30
                     factors.append(f"Trusted domain: {trusted}")
                     is_trusted = True

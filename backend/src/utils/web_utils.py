@@ -23,6 +23,7 @@ from backend.src.exceptions import (
     SearchError,
 )
 from backend.src.state import SearchResult
+from backend.src.utils.credibility import is_blocked_nsfw
 
 logger = logging.getLogger(__name__)
 
@@ -176,15 +177,19 @@ class DuckDuckGoProvider(SearchProvider):
         return []
 
     def _sync_search(self, query: str, max_results: int) -> List[SearchResult]:
-        return [
-            SearchResult(
-                query=query,
-                title=item.get("title", ""),
-                url=item.get("href", ""),
-                snippet=item.get("body", ""),
-            )
-            for item in DDGS().text(query, max_results=max_results)
-        ]
+        fetch_count = min(max(max_results * 2, max_results), 20)
+        cleaned: List[SearchResult] = []
+        for item in DDGS().text(query, max_results=fetch_count, safesearch="on"):
+            url = item.get("href", "")
+            title = item.get("title", "")
+            snippet = item.get("body", "")
+            if is_blocked_nsfw(url, title, snippet):
+                logger.warning("Excluded unsafe/NSFW search result from DuckDuckGo: %s", url)
+                continue
+            cleaned.append(SearchResult(query=query, title=title, url=url, snippet=snippet))
+            if len(cleaned) >= max_results:
+                break
+        return cleaned
 
 
 class TavilyProvider(SearchProvider):
@@ -212,15 +217,16 @@ class TavilyProvider(SearchProvider):
                 timeout=25.0,
             )
             self.circuit_breaker.record_success()
-            return [
-                SearchResult(
-                    query=query,
-                    title=item.get("title", ""),
-                    url=item.get("url", ""),
-                    snippet=item.get("content", ""),
-                )
-                for item in response.get("results", [])
-            ]
+            cleaned: List[SearchResult] = []
+            for item in response.get("results", []):
+                url = item.get("url", "")
+                title = item.get("title", "")
+                snippet = item.get("content", "")
+                if is_blocked_nsfw(url, title, snippet):
+                    logger.warning("Excluded unsafe/NSFW search result from Tavily: %s", url)
+                    continue
+                cleaned.append(SearchResult(query=query, title=title, url=url, snippet=snippet))
+            return cleaned
         except Exception as exc:
             self.circuit_breaker.record_failure()
             err = str(exc).lower()

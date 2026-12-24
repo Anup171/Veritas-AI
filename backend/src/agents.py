@@ -33,7 +33,7 @@ from backend.src.prompts import (
 from backend.src.providers import build_chat_model
 from backend.src.state import ReportSection, ResearchPlan, ResearchState, SearchQuery
 from backend.src.utils.citations import CitationFormatter
-from backend.src.utils.credibility import CredibilityScorer
+from backend.src.utils.credibility import CredibilityScorer, is_blocked_nsfw
 from backend.src.utils.web_utils import (
     ContentExtractor,
     WebSearchTool,
@@ -332,18 +332,29 @@ class ResearchSearcher:
                 search_results = []
                 seen_urls = set()
                 query_errors: List[Exception] = []
+                blocked_count = 0
                 for res_list in results_nested:
                     if isinstance(res_list, Exception):
                         query_errors.append(res_list)
                     elif isinstance(res_list, list):
                         for item in res_list:
-                            if getattr(item, "url", None) and item.url not in seen_urls:
-                                seen_urls.add(item.url)
-                                search_results.append(item)
+                            url = getattr(item, "url", None)
+                            if not url or url in seen_urls:
+                                continue
+                            if is_blocked_nsfw(url, getattr(item, "title", ""), getattr(item, "snippet", "")):
+                                blocked_count += 1
+                                logger.warning("Filtered blocked explicit/NSFW result before extraction: %s", url)
+                                continue
+                            seen_urls.add(url)
+                            search_results.append(item)
 
                 if not search_results and query_errors:
                     first_err = query_errors[0]
                     raise first_err if isinstance(first_err, DeepResearchError) else SearchError(str(first_err))
+                if not search_results and blocked_count > 0:
+                    raise SearchError(
+                        "Search results were excluded because they matched explicit/NSFW content filters. Please refine your topic."
+                    )
                 if not search_results:
                     raise SearchError("Search did not collect any results")
 
@@ -362,7 +373,10 @@ class ResearchSearcher:
 
                 scored = self.credibility_scorer.score_search_results(search_results)
                 filtered = [
-                    item for item in scored if item["credibility"]["score"] >= self.cfg.min_credibility_score
+                    item
+                    for item in scored
+                    if item["credibility"]["level"] != "blocked"
+                    and item["credibility"]["score"] >= self.cfg.min_credibility_score
                 ]
                 if not filtered:
                     raise SearchError(
