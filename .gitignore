@@ -1,6 +1,8 @@
 # Python
 __pycache__/
 *.py[cod]
+*.egg-info/
+build/
 
 # Virtual environments
 .venv/
@@ -8,20 +10,21 @@ venv/
 
 # Environment variables
 .env
+.env.*
+!frontend/.env.example
 
-# IDE
+# IDE & OS
 .vscode/
 .idea/
-
-# OS
 .DS_Store
+Thumbs.db
 
-# Project
+# Runtime caches & generated reports
 .cache/
 .files/
 outputs/
 
-# Dependencies
+# Node / Frontend
 node_modules/
 **/node_modules/
 frontend/dist/

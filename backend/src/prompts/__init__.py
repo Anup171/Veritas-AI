@@ -1,0 +1,15 @@
+"""Prompt templates for research agents."""
+
+from backend.src.prompts.planner import PLANNER_SYSTEM_PROMPT, PLANNER_USER_TEMPLATE
+from backend.src.prompts.synthesizer import SYNTHESIZER_SYSTEM_PROMPT, SYNTHESIZER_USER_TEMPLATE
+from backend.src.prompts.writer import WRITER_BATCH_USER_TEMPLATE, WRITER_SYSTEM_PROMPT, WRITER_USER_TEMPLATE
+
+__all__ = [
+    "PLANNER_SYSTEM_PROMPT",
+    "PLANNER_USER_TEMPLATE",
+    "SYNTHESIZER_SYSTEM_PROMPT",
+    "SYNTHESIZER_USER_TEMPLATE",
+    "WRITER_SYSTEM_PROMPT",
+    "WRITER_USER_TEMPLATE",
+    "WRITER_BATCH_USER_TEMPLATE",
+]

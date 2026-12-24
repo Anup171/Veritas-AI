@@ -1,0 +1,63 @@
+flowchart TB
+    classDef client fill:#eef4ff,stroke:#3b82f6,color:#171717
+    classDef storage fill:#ecfdf5,stroke:#16a34a,color:#171717
+    classDef api fill:#f5f3ff,stroke:#7c3aed,color:#171717
+    classDef agent fill:#fdf2f4,stroke:#9a2036,color:#171717
+    classDef external fill:#fff7ed,stroke:#d97706,color:#171717
+
+    subgraph Browser["Client Browser (Vercel Static SPA — React 18 + TypeScript + Vite)"]
+        UI["UI Workspace<br/>Composer, EffortSelector, ResearchParamsPopover,<br/>SettingsModal, ResearchProgress, ReportWorkspace, Sidebar"]:::client
+        Math["KaTeX & Markdown<br/>preprocessMathMarkdown + remark-math + rehype-katex"]:::client
+        LS[("Browser localStorage<br/>• veritas-user-settings-v1 (BYOK keys & prefs)<br/>• veritas-history-v1 (up to 20 saved runs)<br/>• veritas-theme (dark / light)")]:::storage
+        UI <--> Math
+        UI <--> LS
+    end
+
+    subgraph Auth["Security & Access Model"]
+        BYOK["Stateless BYOK Isolation<br/>• No user accounts / central auth server<br/>• Server secrets cleared per web request<br/>• CORS allow-origin regex + SSRF host blocklist"]:::api
+    end
+
+    subgraph Backend["Stateless Concurrent Backend (Render — FastAPI + Uvicorn)"]
+        API["HTTP & SSE Endpoints<br/>• GET /api/health & GET /api/config<br/>• POST /api/research/stream (SSE)<br/>• POST /api/export (in-memory MD / HTML / TXT)"]:::api
+        Cfg["Config & Capability Validation<br/>ResearchConfig.with_overrides() + BYOK enforcement<br/>validate_run_config() & resolve_model_capabilities()"]:::api
+        Emitter["Per-Run ProgressEmitter<br/>asyncio.Queue -> SSE progress / error / complete"]:::api
+        Exporter["ReportExporter<br/>Stateless MD / HTML / TXT renderer"]:::api
+
+        subgraph Graph["LangGraph Workflow (backend/src/graph.py)"]
+            Planner["1. ResearchPlanner<br/>SMART objectives, queries, outline<br/>(_parse_json_object)"]:::agent
+            Searcher["2. ResearchSearcher<br/>Parallel search, HTTP/2 extract,<br/>CredibilityScorer (>= threshold)"]:::agent
+            Synthesizer["3. ResearchSynthesizer<br/>Summarization model<br/>key findings extraction"]:::agent
+            Writer["4. ReportWriter<br/>Batched & per-section writing,<br/>CitationFormatter (APA/MLA/Chicago/IEEE)"]:::agent
+            Planner --> Searcher --> Synthesizer --> Writer
+        end
+
+        Factory["LLM Factory (backend/src/providers.py)<br/>build_chat_model()"]:::api
+        WebUtils["Web & Extraction Utils<br/>WebSearchTool, ContentExtractor,<br/>HTTPClientManager (HTTP/2), CircuitBreaker"]:::api
+        Cache[("Server File Cache<br/>.cache/research/cache.json<br/>SHA-256 key, 7-day TTL")]:::storage
+
+        API --> Cfg --> Emitter
+        API --> Exporter
+        Cfg --> Graph
+        API <--> Cache
+        Planner --> Factory
+        Synthesizer --> Factory
+        Writer --> Factory
+        Searcher --> WebUtils
+    end
+
+    subgraph CLI["CLI Entrypoint (backend/cli.py)"]
+        CLIRunner["python -m backend.cli<br/>Direct terminal execution via run_research()"]:::api
+        CLIRunner --> Cfg
+    end
+
+    subgraph External["External Services & Web Sources"]
+        LLMs["Cloud LLM APIs (User BYOK Keys)<br/>• Anthropic (api.anthropic.com/v1/)<br/>• OpenAI (api.openai.com/v1)<br/>• Google Gemini (ChatGoogleGenerativeAI)<br/>• Groq (ChatGroq)"]:::external
+        SearchAPIs["Search Providers<br/>• DuckDuckGo (ddgs, keyless)<br/>• Tavily Search API (AsyncTavilyClient)"]:::external
+        WebPages["Target Web Pages<br/>HTML scraping via httpx HTTP/2 + BeautifulSoup4<br/>(SSRF blocked-host guard)"]:::external
+    end
+
+    UI -- "HTTPS JSON / SSE Stream<br/>(Per-request API keys)" --> API
+    Auth -. "Enforced at request boundary" .-> API
+    Factory -- "HTTPS + Key" --> LLMs
+    WebUtils -- "Query" --> SearchAPIs
+    WebUtils -- "HTTP GET" --> WebPages

@@ -1,7 +1,9 @@
 [project]
-name = "Veritas-AI"
-version = "0.1.0"
-description = "An efficient deep research agent using LangGraph"
+name = "veritas-ai"
+version = "1.0.0"
+description = "Multi-agent autonomous deep research platform powered by LangGraph, FastAPI, and React"
+readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.11"
 dependencies = [
     "langgraph>=0.2.57",
@@ -20,20 +22,20 @@ dependencies = [
     "uvicorn[standard]>=0.32.0",
 ]
 
-[project.optional-dependencies]
-dev = [
-    "pytest>=8.3.4",
-    "black>=24.10.0",
-    "ruff>=0.8.4",
-]
+[project.scripts]
+veritas-cli = "backend.cli:main"
 
 [build-system]
 requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["backend*"]
+
 [tool.black]
 line-length = 100
-target-version = ['py311']
+target-version = ["py311"]
 
 [tool.ruff]
 line-length = 100
@@ -41,6 +43,4 @@ target-version = "py311"
 
 [tool.pyright]
 extraPaths = ["."]
-executionEnvironments = [
-  { root = "." }
-]
+executionEnvironments = [{ root = "." }]

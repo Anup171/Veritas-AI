@@ -1,0 +1,42 @@
+flowchart TD
+    classDef ui fill:#eef4ff,stroke:#3b82f6,color:#171717
+    classDef boundary fill:#f5f3ff,stroke:#7c3aed,color:#171717
+    classDef agent fill:#fdf2f4,stroke:#9a2036,color:#171717
+    classDef cache fill:#ecfdf5,stroke:#16a34a,color:#171717
+    classDef err fill:#fef2f2,stroke:#dc2626,color:#171717
+
+    subgraph Phase1["1. Client Input, State & Pre-flight (React UI)"]
+        Start(["User enters topic & parameters in Composer"]):::ui --> Preflight["Frontend Pre-flight (App.tsx)<br/>Check BYOK key for active provider / Tavily<br/>Filter supported ReasoningEffort for model"]:::ui
+        Preflight -- "Missing key" --> OpenSettings["Prompt user & open SettingsModal<br/>(saved in localStorage: veritas-user-settings-v1)"]:::ui
+        Preflight -- "Ready" --> PostStream["POST /api/research/stream<br/>JSON: topic + overrides + user API keys<br/>(AbortController attached for Stop)"]:::ui
+    end
+
+    subgraph Phase2["2. API Routing, Validation & Cache (FastAPI)"]
+        PostStream --> ReqCfg["Request Boundary (backend/server.py)<br/>_build_request_config() isolates BYOK keys<br/>ResearchConfig.with_overrides() & validate_run_config()"]:::boundary
+        ReqCfg -- "ConfigurationError / invalid param" --> Http400["HTTP 400 Bad Request<br/>{code: 'configuration_error', message}"]:::err
+        ReqCfg -- "Valid" --> InitSSE["Open StreamingResponse (SSE)<br/>Emit 'init' event + create per-run ProgressEmitter"]:::boundary
+        InitSSE --> CacheCheck{"use_cache == true<br/>AND SHA-256 hit in<br/>.cache/research/cache.json?"}:::cache
+        CacheCheck -- "Cache Hit" --> HitEmit["Emit SSE 'progress' (100%) + 'complete'<br/>(from_cache = true)"]:::cache
+    end
+
+    subgraph Phase3["3. Async LangGraph Pipeline (backend/src/graph.py & agents.py)"]
+        CacheCheck -- "Cache Miss" --> SpawnGraph["Spawn asyncio Task (research_timeout)<br/>15s SSE keepalive comments + disconnect cancel"]:::boundary
+        SpawnGraph --> NodePlan["Node 1: ResearchPlanner<br/>build_chat_model(primary) -> _run_llm_call()<br/>_parse_json_object() strips &lt;think&gt; & extracts JSON"]:::agent
+        NodePlan -- "Plan ready" --> NodeSearch["Node 2: ResearchSearcher<br/>asyncio.gather() across queries<br/>DuckDuckGo / Tavily + CircuitBreaker"]:::agent
+        NodeSearch --> Extract["Parallel ContentExtractor (httpx HTTP/2 + BS4)<br/>CredibilityScorer (0-100) -> Filter >= min_credibility_score"]:::agent
+        Extract -- "Qualified sources" --> NodeSynth["Node 3: ResearchSynthesizer<br/>build_chat_model(summarization_model)<br/>Extract structured JSON findings"]:::agent
+        NodeSynth -- "Key findings" --> NodeWrite["Node 4: ReportWriter<br/>Batched writing (4 sections/batch)<br/>Per-section fallback for missing titles"]:::agent
+        NodeWrite --> Compile["Compile Report + CitationFormatter<br/>(APA / MLA / Chicago / IEEE) + length >= 500 check"]:::agent
+    end
+
+    NodePlan -- "PlanningError / ProviderError" --> ErrSSE["Emit SSE 'error'<br/>(code + actionable message)"]:::err
+    Extract -- "RateLimitError / ProviderError / 0 qualified" --> ErrSSE
+    NodeSynth -- "SynthesisError / ProviderError" --> ErrSSE
+    Compile -- "ReportGenerationError / ProviderError" --> ErrSSE
+
+    subgraph Phase4["4. Response Delivery, Browser Storage & Export"]
+        Compile -- "Success" --> SaveCache["Store result in ResearchCache (if use_cache)<br/>Emit SSE 'progress' (100%) + 'complete' JSON"]:::cache
+        HitEmit --> ClientRender["Frontend Updates UI (ReportWorkspace)<br/>• Save session to localStorage (veritas-history-v1)<br/>• Render Markdown + KaTeX math<br/>• Populate Sources, Findings, Plan & Metrics tabs"]:::ui
+        SaveCache --> ClientRender
+        ClientRender -. "Download (.md / .html / .txt)" .-> ExportAPI["POST /api/export<br/>Stateless ReportExporter.render() -> download"]:::boundary
+    end

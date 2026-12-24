@@ -12,8 +12,8 @@ from fastapi.testclient import TestClient
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
-from server import app
-from src.agents import (
+from backend.server import app
+from backend.src.agents import (
     ReportWriter,
     ResearchPlanner,
     ResearchSearcher,
@@ -21,9 +21,9 @@ from src.agents import (
     _extract_message_text,
     _parse_json_object,
 )
-from src.callbacks import ProgressEmitter
-from src.config import ResearchConfig
-from src.exceptions import (
+from backend.src.callbacks import ProgressEmitter
+from backend.src.config import ResearchConfig
+from backend.src.exceptions import (
     ConfigurationError,
     PlanningError,
     ProviderError,
@@ -31,13 +31,13 @@ from src.exceptions import (
     ReportGenerationError,
     SynthesisError,
 )
-from src.graph import build_run_cache_key, run_research
-from src.providers import build_chat_model, resolve_model_capabilities, validate_run_config
-from src.state import ReportSection, ResearchPlan, ResearchState, SearchQuery, SearchResult
-from src.utils.cache import ResearchCache
-from src.utils.citations import CitationFormatter
-from src.utils.exports import ReportExporter
-from src.utils.web_utils import ContentExtractor, DuckDuckGoProvider, WebSearchTool, create_search_tool
+from backend.src.graph import build_run_cache_key, run_research
+from backend.src.providers import build_chat_model, resolve_model_capabilities, validate_run_config
+from backend.src.state import ReportSection, ResearchPlan, ResearchState, SearchQuery, SearchResult
+from backend.src.utils.cache import ResearchCache
+from backend.src.utils.citations import CitationFormatter
+from backend.src.utils.exports import ReportExporter
+from backend.src.utils.web_utils import ContentExtractor, DuckDuckGoProvider, WebSearchTool, create_search_tool
 
 
 class ConfigAndCapabilitiesTests(unittest.TestCase):
@@ -459,9 +459,9 @@ class ServerIntegrationTests(unittest.TestCase):
             return GenericFakeChatModel(messages=iter([AIMessage(content=plan_json), AIMessage(content=section_md)]))
 
         with (
-            patch("src.agents.build_chat_model", side_effect=fake_build_chat_model),
-            patch("src.agents.create_search_tool", return_value=WebSearchTool(provider=StubHighCredSearchProvider())),
-            patch("src.agents.create_content_extractor", return_value=StubContentExtractor()),
+            patch("backend.src.agents.build_chat_model", side_effect=fake_build_chat_model),
+            patch("backend.src.agents.create_search_tool", return_value=WebSearchTool(provider=StubHighCredSearchProvider())),
+            patch("backend.src.agents.create_content_extractor", return_value=StubContentExtractor()),
         ):
             r1 = self.client.post(
                 "/api/research/stream",

@@ -1,11 +1,10 @@
-/server.py
-/main.py
-/src/
-/requirements.txt
+/backend/
+/tests/
+/docs/
+/.github/
 /pyproject.toml
 /render.yaml
 /.cache/
 /outputs/
 /.venv/
-/.archify/
-/.agents/
+/__pycache__/
