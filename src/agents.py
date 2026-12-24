@@ -384,6 +384,20 @@ class ResearchSearcher:
                 
                 credibility_scores = [item['credibility'] for item in filtered_scored]
                 sorted_results = [item['result'] for item in filtered_scored]
+
+                # Avoid silent empty-report termination if credibility filtering leaves < 2 results.
+                if len(sorted_results) < 2 and len(scored_results) >= 2:
+                    logger.warning(
+                        f"Credibility filter ({config.min_credibility_score}) left {len(sorted_results)} results; "
+                        f"retaining top {min(len(scored_results), 3)} scored results"
+                    )
+                    top_scored = scored_results[:min(len(scored_results), 3)]
+                    credibility_scores = [item['credibility'] for item in top_scored]
+                    sorted_results = [item['result'] for item in top_scored]
+                elif not sorted_results:
+                    raise SearchError(
+                        f"No search results met the minimum credibility score ({config.min_credibility_score})."
+                    )
                 
                 logger.info(f"Filtered {len(search_results)} -> {len(sorted_results)} results (min_credibility={config.min_credibility_score})")
                 

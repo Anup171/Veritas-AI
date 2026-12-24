@@ -209,6 +209,7 @@ export default function App() {
       if ((err as Error).name !== "AbortError") {
         setError(err instanceof Error ? err.message : "Failed to run research.");
       }
+    } finally {
       setIsRunning(false);
     }
   };

@@ -117,6 +117,43 @@ export async function startResearchStream(
 
   const decoder = new TextDecoder();
   let buffer = "";
+  let receivedTerminalEvent = false;
+
+  const processFrame = (frame: string) => {
+    const dataLines = frame
+      .split("\n")
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trim());
+
+    if (dataLines.length === 0) return;
+
+    const rawJson = dataLines.join("\n");
+    let payload: Record<string, unknown>;
+    try {
+      payload = JSON.parse(rawJson);
+    } catch {
+      return;
+    }
+
+    if (payload.type === "init") {
+      callbacks.onInit?.(String(payload.topic ?? params.topic));
+    } else if (payload.type === "progress") {
+      callbacks.onProgress({
+        stage: (payload.stage as ProgressEvent["stage"]) ?? "initializing",
+        message: String(payload.message ?? ""),
+        details: payload.details ? String(payload.details) : null,
+        progress_pct:
+          typeof payload.progress_pct === "number" ? payload.progress_pct : null,
+        timestamp: String(payload.timestamp ?? new Date().toISOString()),
+      });
+    } else if (payload.type === "complete") {
+      receivedTerminalEvent = true;
+      callbacks.onComplete(payload as unknown as ResearchResult);
+    } else if (payload.type === "error") {
+      receivedTerminalEvent = true;
+      callbacks.onError(String(payload.message ?? "Research failed."));
+    }
+  };
 
   while (true) {
     const { done, value } = await reader.read();
@@ -127,37 +164,18 @@ export async function startResearchStream(
     buffer = frames.pop() ?? "";
 
     for (const frame of frames) {
-      const dataLines = frame
-        .split("\n")
-        .filter((line) => line.startsWith("data:"))
-        .map((line) => line.slice(5).trim());
-
-      if (dataLines.length === 0) continue;
-
-      const rawJson = dataLines.join("\n");
-      let payload: Record<string, unknown>;
-      try {
-        payload = JSON.parse(rawJson);
-      } catch {
-        continue;
-      }
-
-      if (payload.type === "init") {
-        callbacks.onInit?.(String(payload.topic ?? params.topic));
-      } else if (payload.type === "progress") {
-        callbacks.onProgress({
-          stage: (payload.stage as ProgressEvent["stage"]) ?? "initializing",
-          message: String(payload.message ?? ""),
-          details: payload.details ? String(payload.details) : null,
-          progress_pct:
-            typeof payload.progress_pct === "number" ? payload.progress_pct : null,
-          timestamp: String(payload.timestamp ?? new Date().toISOString()),
-        });
-      } else if (payload.type === "complete") {
-        callbacks.onComplete(payload as unknown as ResearchResult);
-      } else if (payload.type === "error") {
-        callbacks.onError(String(payload.message ?? "Research failed."));
-      }
+      processFrame(frame);
     }
+  }
+
+  buffer += decoder.decode();
+  if (buffer.trim()) {
+    processFrame(buffer);
+  }
+
+  if (!receivedTerminalEvent && !signal?.aborted) {
+    callbacks.onError(
+      "Connection to the research server ended before completion. If the backend was redeploying or waking up, please retry."
+    );
   }
 }

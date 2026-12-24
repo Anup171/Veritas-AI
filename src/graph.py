@@ -108,10 +108,6 @@ def create_research_graph(checkpointer=None):
         if not state.search_results:
             logger.warning("No search results found")
             return END
-        
-        if len(state.search_results) < 2:
-            logger.warning(f"Insufficient search results: {len(state.search_results)}")
-            return END
             
         logger.info(f"Search validated: {len(state.search_results)} results")
         return "synthesize"
