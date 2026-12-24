@@ -24,7 +24,7 @@ import {
 import { Sidebar } from "@/components/Sidebar";
 import { OpenResearchLogo } from "@/components/Logo";
 import { EffortSelector } from "@/components/EffortSelector";
-import { SettingsModal } from "@/components/SettingsModal";
+import { SettingsModal, formatModelLabel } from "@/components/SettingsModal";
 import { ResearchProgress } from "@/components/ResearchProgress";
 import { ReportWorkspace } from "@/components/ReportWorkspace";
 import {
@@ -637,11 +637,11 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setSettingsOpen(true)}
-                          className="inline-flex items-center gap-1.5 rounded px-2 py-0.5 hover:bg-surface hover:text-text transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded px-2 py-1 hover:bg-surface hover:text-text transition-colors cursor-pointer"
                         >
                           <Cpu className="h-4 w-4" />
-                          <span className="max-w-[220px] truncate font-mono text-[13px]">
-                            {userSettings.model_name || config?.model_name}
+                          <span className="max-w-[220px] truncate text-[13.5px] font-medium">
+                            {formatModelLabel(userSettings.model_name || config?.model_name || "")}
                           </span>
                           <ChevronDown className="h-3.5 w-3.5 opacity-70" />
                         </button>

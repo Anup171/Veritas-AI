@@ -59,7 +59,7 @@ _research_lock = asyncio.Lock()
 
 
 class ConfigUpdateRequest(BaseModel):
-    model_provider: Optional[Literal["anthropic", "openai", "gemini", "groq", "ollama", "llamacpp"]] = None
+    model_provider: Optional[Literal["anthropic", "openai", "gemini", "groq"]] = None
     model_name: Optional[str] = Field(default=None, min_length=1, max_length=200)
     summarization_model: Optional[str] = Field(default=None, min_length=1, max_length=200)
     reasoning_effort: Optional[Literal["low", "medium", "high", "xhigh"]] = None
@@ -69,9 +69,6 @@ class ConfigUpdateRequest(BaseModel):
     min_credibility_score: Optional[int] = Field(default=None, ge=0, le=100)
     max_report_sections: Optional[int] = Field(default=None, ge=1, le=15)
     citation_style: Optional[Literal["apa", "mla", "chicago", "ieee"]] = None
-    ollama_base_url: Optional[str] = None
-    llamacpp_base_url: Optional[str] = None
-    openai_base_url: Optional[str] = None
     anthropic_api_key: Optional[str] = None
     google_api_key: Optional[str] = None
     openai_api_key: Optional[str] = None
@@ -87,14 +84,11 @@ class ResearchRequest(BaseModel):
     min_credibility_score: Optional[int] = Field(default=None, ge=0, le=100)
     citation_style: Optional[Literal["apa", "mla", "chicago", "ieee"]] = None
     use_cache: bool = True
-    model_provider: Optional[Literal["anthropic", "openai", "gemini", "groq", "ollama", "llamacpp"]] = None
+    model_provider: Optional[Literal["anthropic", "openai", "gemini", "groq"]] = None
     model_name: Optional[str] = Field(default=None, min_length=1, max_length=200)
     summarization_model: Optional[str] = Field(default=None, min_length=1, max_length=200)
     reasoning_effort: Optional[Literal["low", "medium", "high", "xhigh"]] = None
     search_provider: Optional[Literal["duckduckgo", "tavily"]] = None
-    ollama_base_url: Optional[str] = None
-    llamacpp_base_url: Optional[str] = None
-    openai_base_url: Optional[str] = None
     anthropic_api_key: Optional[str] = None
     google_api_key: Optional[str] = None
     openai_api_key: Optional[str] = None
@@ -130,9 +124,6 @@ def _safe_config_snapshot() -> Dict[str, Any]:
         "min_credibility_score": config.min_credibility_score,
         "max_report_sections": config.max_report_sections,
         "citation_style": config.citation_style,
-        "ollama_base_url": config.ollama_base_url,
-        "llamacpp_base_url": config.llamacpp_base_url,
-        "openai_base_url": config.openai_base_url,
         "has_anthropic_api_key": bool(config.anthropic_api_key),
         "has_google_api_key": bool(config.google_api_key),
         "has_openai_api_key": bool(config.openai_api_key),
@@ -345,9 +336,6 @@ async def stream_research(http_request: Request, request: ResearchRequest) -> St
                 "summarization_model",
                 "reasoning_effort",
                 "search_provider",
-                "ollama_base_url",
-                "llamacpp_base_url",
-                "openai_base_url",
                 "anthropic_api_key",
                 "google_api_key",
                 "openai_api_key",

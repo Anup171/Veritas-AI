@@ -1,10 +1,4 @@
-export type ModelProvider =
-  | "anthropic"
-  | "openai"
-  | "gemini"
-  | "groq"
-  | "ollama"
-  | "llamacpp";
+export type ModelProvider = "anthropic" | "openai" | "gemini" | "groq";
 export type SearchProvider = "duckduckgo" | "tavily";
 export type CitationStyle = "apa" | "mla" | "chicago" | "ieee";
 export type ReasoningEffort = "low" | "medium" | "high" | "xhigh";
@@ -20,9 +14,6 @@ export interface AppConfig {
   min_credibility_score: number;
   max_report_sections: number;
   citation_style: CitationStyle;
-  ollama_base_url: string;
-  llamacpp_base_url: string;
-  openai_base_url: string;
   has_anthropic_api_key: boolean;
   has_google_api_key: boolean;
   has_openai_api_key: boolean;
@@ -37,9 +28,6 @@ export interface UserSettings {
   reasoning_effort?: ReasoningEffort;
   search_provider?: SearchProvider;
   citation_style?: CitationStyle;
-  ollama_base_url?: string;
-  llamacpp_base_url?: string;
-  openai_base_url?: string;
   anthropic_api_key?: string;
   google_api_key?: string;
   openai_api_key?: string;

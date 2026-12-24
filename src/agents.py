@@ -12,7 +12,6 @@ from langchain_core.output_parsers import JsonOutputParser, StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_groq import ChatGroq
-from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
 
 from src.callbacks import (
@@ -52,10 +51,7 @@ def estimate_tokens(text: str) -> int:
 
 
 def _get_llm_call_timeout(provider: Optional[str] = None) -> float:
-    active_provider = provider or config.model_provider
     base = max(float(config.llm_request_timeout), 10.0)
-    if active_provider in ("ollama", "llamacpp"):
-        return max(base * 1.5, 180.0)
     return max(base * 1.5, 90.0)
 
 
@@ -108,7 +104,6 @@ def get_llm(
     model_name = model_override or config.model_name
     provider = provider_override or config.model_provider
     request_timeout = max(float(config.llm_request_timeout), 10.0)
-    local_timeout = max(request_timeout, 120.0)
     max_retries = max(int(config.llm_max_retries), 0)
 
     if provider == "anthropic":
@@ -120,14 +115,6 @@ def get_llm(
             timeout=request_timeout,
             max_retries=max_retries,
         )
-    if provider == "ollama":
-        return ChatOllama(
-            model=model_name,
-            base_url=config.ollama_base_url,
-            temperature=temperature,
-            num_ctx=8192,
-            client_kwargs={"timeout": local_timeout},
-        )
     if provider == "openai":
         return ChatOpenAI(
             model=model_name,
@@ -135,15 +122,6 @@ def get_llm(
             api_key=config.openai_api_key,
             temperature=temperature,
             timeout=request_timeout,
-            max_retries=max_retries,
-        )
-    if provider == "llamacpp":
-        return ChatOpenAI(
-            model=model_name,
-            base_url=f"{config.llamacpp_base_url.rstrip('/')}/v1",
-            api_key="not-needed",
-            temperature=temperature,
-            timeout=local_timeout,
             max_retries=max_retries,
         )
     if provider == "groq":

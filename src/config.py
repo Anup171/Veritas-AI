@@ -9,7 +9,7 @@ class ResearchConfig(BaseModel):
 
     model_provider: str = Field(
         default=os.getenv("MODEL_PROVIDER", "gemini"),
-        description="Model provider: 'anthropic', 'openai', 'gemini', 'groq', 'ollama', or 'llamacpp'",
+        description="Model provider: 'anthropic', 'openai', 'gemini', or 'groq'",
     )
     anthropic_api_key: str = Field(default_factory=lambda: os.getenv("ANTHROPIC_API_KEY", ""))
     google_api_key: str = Field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
@@ -18,12 +18,6 @@ class ResearchConfig(BaseModel):
 
     openai_base_url: str = Field(
         default=os.getenv("OPENAI_BASE_URL", "https://api.openai.com")
-    )
-    ollama_base_url: str = Field(
-        default=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-    )
-    llamacpp_base_url: str = Field(
-        default=os.getenv("LLAMACPP_BASE_URL", "http://localhost:8080")
     )
 
     model_name: str = Field(default=os.getenv("MODEL_NAME", "gemini-3.5-flash"))
@@ -68,24 +62,6 @@ class ResearchConfig(BaseModel):
         elif self.model_provider == "groq":
             if not self.groq_api_key:
                 raise ValueError("GROQ_API_KEY is required when using Groq.")
-        elif self.model_provider == "ollama":
-            import httpx
-
-            try:
-                resp = httpx.get(f"{self.ollama_base_url}/api/tags", timeout=5.0)
-                if resp.status_code != 200:
-                    raise ValueError(f"Ollama server not accessible at {self.ollama_base_url}")
-            except httpx.RequestError as e:
-                raise ValueError(f"Cannot connect to Ollama at {self.ollama_base_url}: {e}") from e
-        elif self.model_provider == "llamacpp":
-            import httpx
-
-            try:
-                resp = httpx.get(f"{self.llamacpp_base_url}/health", timeout=5.0)
-                if resp.status_code not in (200, 404):
-                    raise ValueError(f"llama.cpp server not accessible at {self.llamacpp_base_url}")
-            except httpx.RequestError as e:
-                raise ValueError(f"Cannot connect to llama.cpp at {self.llamacpp_base_url}: {e}") from e
         else:
             raise ValueError(f"Invalid MODEL_PROVIDER: {self.model_provider}")
 
